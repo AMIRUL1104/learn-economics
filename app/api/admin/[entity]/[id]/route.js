@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { isAdmin } from "@/lib/auth";
+import { col, oid } from "@/lib/db";
+import { has, prepare } from "@/lib/schema";
+const err = (m, s = 400) => NextResponse.json({ error: m }, { status: s });
+
+export async function PUT(req, { params }) {
+  if (!isAdmin()) return err("Unauthorized", 401);
+  const _id = oid(params.id);
+  if (!has(params.entity) || !_id) return err("?", 404);
+  try {
+    const doc = prepare(params.entity, await req.json());
+    const c = await col(params.entity);
+    if (params.entity === "subjects" && (await c.findOne({ slug: doc.slug, _id: { $ne: _id } }))) throw new Error("This slug already exists");
+    await c.updateOne({ _id }, { $set: doc });
+    return NextResponse.json({ ok: true });
+  } catch (e) { return err(e.message); }
+}
+export async function DELETE(_, { params }) {
+  if (!isAdmin()) return err("Unauthorized", 401);
+  const _id = oid(params.id), id = params.id;
+  if (!has(params.entity) || !_id) return err("?", 404);
+  if (params.entity === "subjects") {
+    const pls = (await (await col("playlists")).find({ subjectId: id }).toArray()).map((p) => String(p._id));
+    await (await col("classes")).deleteMany({ playlistId: { $in: pls } });
+    await (await col("playlists")).deleteMany({ subjectId: id });
+  }
+  if (params.entity === "playlists") await (await col("classes")).deleteMany({ playlistId: id });
+  await (await col(params.entity)).deleteOne({ _id });
+  return NextResponse.json({ ok: true });
+}

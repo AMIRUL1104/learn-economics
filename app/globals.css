@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root { --bg: 247 247 251; --surface: 255 255 255; --border: 228 228 238; --fg: 20 21 28; --muted: 91 95 115; --accent: 59 73 232; }
+.dark { --bg: 15 15 18; --surface: 24 26 34; --border: 39 42 54; --fg: 241 242 246; --muted: 154 159 178; --accent: 76 91 255; }
+body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; }
+@layer components {
+  .chip { @apply inline-flex items-center rounded-full border border-border bg-surface px-4 py-1.5 text-sm font-semibold transition hover:border-accent; }
+  .chip-on { @apply border-accent bg-accent text-white; box-shadow: 0 4px 18px rgb(var(--accent) / 0.45); }
+}
