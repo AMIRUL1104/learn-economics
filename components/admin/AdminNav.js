@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpen, GraduationCap, LayoutDashboard, Library, Menu, UserRound, X } from "lucide-react";
+import { BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, Library, Menu, UserRound, X } from "lucide-react";
 
 const links = [
   ["/admin", "Overview", LayoutDashboard, null],
@@ -11,6 +11,7 @@ const links = [
   ["/admin/teachers", "Teachers", UserRound, "teachers"],
   ["/admin/subjects", "Subjects", GraduationCap, "subjects"],
   ["/admin/classes", "Classes", BookOpen, "classes"],
+  ["/admin/notes", "Note Review", ClipboardCheck, "pendingNotes"],
 ];
 const countFormat = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
