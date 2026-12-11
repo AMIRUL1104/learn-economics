@@ -3,6 +3,7 @@ import { isAdmin } from "@/lib/auth";
 import { col } from "@/lib/db";
 import { ytIdFrom } from "@/lib/util";
 import { refreshClasses } from "@/lib/stats";
+import { invalidatePublicData } from "@/lib/cache";
 
 export async function POST(req) {
   if (!isAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -23,5 +24,6 @@ export async function POST(req) {
     made.push({ id: String(ins.insertedId), ytId }); added++;
   }
   if (made.length && process.env.YOUTUBE_API_KEY) { try { await refreshClasses(made); } catch {} }
+  if (added) invalidatePublicData();
   return NextResponse.json({ added });
 }

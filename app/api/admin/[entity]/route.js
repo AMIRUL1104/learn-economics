@@ -4,6 +4,7 @@ import { col } from "@/lib/db";
 import { has, prepare } from "@/lib/schema";
 import { esc, withId } from "@/lib/util";
 import { refreshClasses } from "@/lib/stats";
+import { invalidatePublicData } from "@/lib/cache";
 const deny = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 export async function GET(req, { params }) {
@@ -57,6 +58,7 @@ export async function POST(req, { params }) {
     doc.createdAt = new Date();
     const r = await c.insertOne(doc);
     if (params.entity === "classes" && process.env.YOUTUBE_API_KEY) { try { await refreshClasses([{ id: String(r.insertedId), ytId: doc.ytId }]); } catch {} }
+    invalidatePublicData();
     return NextResponse.json({ id: String(r.insertedId) });
   } catch (e) { return NextResponse.json({ error: e.message }, { status: 400 }); }
 }

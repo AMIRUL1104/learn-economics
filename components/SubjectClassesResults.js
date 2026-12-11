@@ -50,7 +50,7 @@ export default function SubjectClassesResults({ subjectSlug, view, teacher, lang
   return (
     <>
       {items.length ? (
-        <Grid kind="classes">{items.map((item) => <ClassCard key={item.id} c={item} />)}</Grid>
+        <Grid kind="classes">{items.map((item, index) => <ClassCard key={item.id} c={item} priority={index === 0} />)}</Grid>
       ) : (
         <Empty>{emptyMessages[view]}</Empty>
       )}

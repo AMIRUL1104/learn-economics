@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { col } from "@/lib/db";
 import { withId } from "@/lib/util";
 import { refreshClasses, refreshTeacher } from "@/lib/stats";
+import { invalidatePublicData } from "@/lib/cache";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req) {
   const secret = process.env.CRON_SECRET;
@@ -26,6 +29,7 @@ export async function GET(req) {
       { $set: { key: "youtubeStatsSync", completedAt: Date.now() } },
       { upsert: true }
     );
+    invalidatePublicData();
     return NextResponse.json({ classes: cls.length, teachers });
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 500 });

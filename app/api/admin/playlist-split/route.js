@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
+import { invalidatePublicData } from "@/lib/cache";
 
 export async function POST(req) {
   if (!isAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -30,6 +31,7 @@ export async function POST(req) {
         { $set: { playlistId: String(r.insertedId) } }
       );
     }
+    invalidatePublicData();
     return NextResponse.json({ id: String(r.insertedId), moved: ids.length });
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 400 });

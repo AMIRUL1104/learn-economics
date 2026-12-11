@@ -10,17 +10,33 @@ export default function SearchBox({ autoFocus, onDone }) {
     input = useRef();
   const [q, setQ] = useState(""),
     [res, setRes] = useState(null),
-    [show, setShow] = useState(false);
+    [show, setShow] = useState(false),
+    [searchError, setSearchError] = useState("");
   useEffect(() => {
-    if (!q.trim()) return setRes(null);
+    const query = q.trim();
+    if (!query) {
+      setRes(null);
+      setSearchError("");
+      return;
+    }
+    const controller = new AbortController();
+    setSearchError("");
     const t = setTimeout(async () => {
       try {
-        setRes(
-          await (await fetch(`/api/search?q=${encodeURIComponent(q)}`)).json(),
-        );
-      } catch {}
+        const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Search suggestions could not be loaded.");
+        setRes(await response.json());
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setRes({ subjects: [], playlists: [], classes: [] });
+          setSearchError(error.message);
+        }
+      }
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
   }, [q]);
   useEffect(() => {
     const out = (e) =>
@@ -79,6 +95,7 @@ export default function SearchBox({ autoFocus, onDone }) {
       </form>
       {show && res && (
         <div className="absolute inset-x-0 top-full z-50 mt-2 max-h-[70vh] overflow-auto rounded-xl border border-border bg-surface p-2 shadow-xl">
+          {searchError && <p role="alert" className="p-3 text-sm text-rose-500">{searchError}</p>}
           {empty && <p className="p-3 text-sm text-muted">No results found.</p>}
           {res.subjects.map((s) => (
             <Link

@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Bookmark, Check, ChevronLeft, ChevronRight, Download, ExternalLink } from "lucide-react";
-import { fmtCount } from "@/lib/util";
+import { Bookmark, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Play } from "lucide-react";
+import { fmtCount, thumb } from "@/lib/util";
 import Spinner from "@/components/Spinner";
 
 const dl = (u, n) => `/api/dl?u=${encodeURIComponent(u)}&n=${encodeURIComponent(n)}`;
@@ -16,6 +16,7 @@ const Btn = (p) => <a {...p} className="inline-flex items-center gap-2 rounded-f
 
 export default function WatchClient({ playlist, classes, cur, subject, teacher, notes = [] }) {
   const [tab, setTab] = useState("about");
+  const [playing, setPlaying] = useState(false);
   const [noteFile, setNoteFile] = useState(null);
   const [noteMessage, setNoteMessage] = useState("");
   const [noteError, setNoteError] = useState("");
@@ -23,6 +24,7 @@ export default function WatchClient({ playlist, classes, cur, subject, teacher, 
   const [seen, toggleSeen] = useStore("le:seen"), [bm, toggleBm] = useStore("le:bm");
   useEffect(() => {
     setTab("about");
+    setPlaying(false);
     setNoteFile(null);
     setNoteMessage("");
     setNoteError("");
@@ -89,8 +91,30 @@ export default function WatchClient({ playlist, classes, cur, subject, teacher, 
       </aside>
       <section className="order-1 min-w-0 lg:order-2">
         <div className="aspect-video overflow-hidden rounded-2xl bg-black shadow-lg">
-          <iframe key={cur.ytId} src={`https://www.youtube.com/embed/${cur.ytId}?rel=0`} title={cur.title} className="h-full w-full" allowFullScreen
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" />
+          {playing ? (
+            <iframe
+              key={cur.ytId}
+              src={`https://www.youtube-nocookie.com/embed/${cur.ytId}?rel=0&autoplay=1`}
+              title={cur.title}
+              className="h-full w-full"
+              allowFullScreen
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPlaying(true)}
+              aria-label={`Play ${cur.title}`}
+              className="group relative block h-full w-full"
+            >
+              <img src={thumb(cur.ytId)} alt="" fetchPriority="high" className="h-full w-full object-cover" />
+              <span className="absolute inset-0 grid place-items-center bg-black/25 transition group-hover:bg-black/40">
+                <span className="grid h-16 w-16 place-items-center rounded-full bg-red-600 text-white shadow-xl transition group-hover:scale-110">
+                  <Play size={30} fill="currentColor" />
+                </span>
+              </span>
+            </button>
+          )}
         </div>
         <h1 className="mt-4 text-2xl font-bold leading-snug">{cur.title}</h1>
         <p className="mt-1 text-sm text-muted">

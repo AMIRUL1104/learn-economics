@@ -16,10 +16,10 @@ export default function PaginatedGrid({ items, kind, batchSize = 25 }) {
     <>
       <Grid kind={kind}>
         {kind === "subjects"
-          ? withDistinctSubjectIcons(shown).map((item, index) => <SubjectCard key={item.id} s={item} index={index} n={item.playlistCount || 0} />)
+          ? withDistinctSubjectIcons(shown).map((item, index) => <SubjectCard key={item.id} s={item} index={index} n={item.playlistCount || 0} priority={index === 0} />)
           : kind === "classes"
-            ? shown.map((item) => <ClassCard key={item.id} c={item} />)
-            : shown.map((item) => <PlaylistCard key={item.id} p={item} />)}
+            ? shown.map((item, index) => <ClassCard key={item.id} c={item} priority={index === 0} />)
+            : shown.map((item, index) => <PlaylistCard key={item.id} p={item} priority={index === 0} />)}
       </Grid>
       {items.length > 0 && <div className="mt-6 flex flex-col items-center gap-2">
         <p className="text-sm text-muted">Showing {shown.length} of {items.length} {kind}</p>

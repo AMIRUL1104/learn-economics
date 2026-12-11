@@ -21,13 +21,13 @@ export function withDistinctSubjectIcons(subjects) {
     return { ...s, icon };
   });
 }
-export function SubjectCard({ s, n, index = 0 }) {
+export function SubjectCard({ s, n, index = 0, priority = false }) {
   const icon = s.icon || SUBJECT_ICONS[index % SUBJECT_ICONS.length];
   return (
     <Link href={`/subject/${s.slug}`} className="group relative block h-full min-w-0 overflow-hidden rounded-2xl border border-border bg-surface transition hover:border-accent hover:shadow-lg">
       {s.imageUrl ? (
         <div className="relative aspect-video w-full">
-          <img src={s.imageUrl} alt={s.name} loading="lazy" className="h-full w-full object-cover" />
+          <img src={s.imageUrl} alt={s.name} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" className="h-full w-full object-cover" />
         </div>
       ) : (
         <div className="relative flex aspect-video w-full flex-col justify-between gap-3 p-3 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.35)] md:p-5"
@@ -40,12 +40,12 @@ export function SubjectCard({ s, n, index = 0 }) {
     </Link>
   );
 }
-export function PlaylistCard({ p }) {
+export function PlaylistCard({ p, priority = false }) {
   const lang = { "বাংলা": "Bengali" }[p.lang] || p.lang;
   return (
     <Link href={`/playlist/${p.id}`} className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition hover:border-accent">
       <div className="relative aspect-video bg-bg">
-        <img src={thumb(p.first)} alt="" loading="lazy" className="h-full w-full object-cover" />
+        <img src={thumb(p.first)} alt="" loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" className="h-full w-full object-cover" />
         <span className="absolute right-2 top-2 rounded-lg bg-black/70 px-2 py-0.5 text-sm font-bold text-white">{p.count} classes</span>
       </div>
       <div className="flex flex-1 flex-col p-3 md:p-4">
@@ -60,11 +60,11 @@ export function PlaylistCard({ p }) {
     </Link>
   );
 }
-export function ClassCard({ c }) {
+export function ClassCard({ c, priority = false }) {
   return (
     <Link href={`/watch/${c.playlistId}/${c.id}`} className="group flex h-full flex-col">
       <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-surface">
-        <img src={thumb(c.ytId)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+        <img src={thumb(c.ytId)} alt="" loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" className="h-full w-full object-cover transition group-hover:scale-105" />
         <span className="absolute bottom-2 left-2 flex gap-1 text-xs">{c.notePdfUrl && <b className="rounded bg-black/70 px-1.5 py-0.5 text-white">📄</b>}{c.infographicUrls?.length > 0 && <b className="rounded bg-black/70 px-1.5 py-0.5 text-white">🖼</b>}</span>
         {c.duration > 0 && <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{fmtDur(c.duration)}</span>}
       </div>

@@ -3,6 +3,7 @@ import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
 import { playlistIdFrom, playlistVideos } from "@/lib/youtube";
 import { refreshClasses } from "@/lib/stats";
+import { invalidatePublicData } from "@/lib/cache";
 
 export async function POST(req) {
   if (!isAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -22,6 +23,7 @@ export async function POST(req) {
     if (fresh.length) {
       const r = await c.insertMany(fresh.map((v, i) => ({ title: v.title, playlistId, ytId: v.ytId, description: "", tags: "", notePdfUrl: "", infographicUrls: [], order: ++order, status: "published", createdAt: new Date(now + i) })));
       try { await refreshClasses(fresh.map((v, i) => ({ id: String(r.insertedIds[i]), ytId: v.ytId }))); } catch {}
+      invalidatePublicData();
     }
     return NextResponse.json({ added: fresh.length, total: vids.length, offset: offset + limit, hasMore: offset + limit < vids.length });
   } catch (e) { return NextResponse.json({ error: e.message }, { status: 400 }); }

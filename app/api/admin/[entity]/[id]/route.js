@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
 import { has, prepare } from "@/lib/schema";
+import { invalidatePublicData } from "@/lib/cache";
 const err = (m, s = 400) => NextResponse.json({ error: m }, { status: s });
 
 export async function PUT(req, { params }) {
@@ -13,6 +14,7 @@ export async function PUT(req, { params }) {
     const c = await col(params.entity);
     if (params.entity === "subjects" && (await c.findOne({ slug: doc.slug, _id: { $ne: _id } }))) throw new Error("This slug already exists");
     await c.updateOne({ _id }, { $set: doc });
+    invalidatePublicData();
     return NextResponse.json({ ok: true });
   } catch (e) { return err(e.message); }
 }
@@ -27,5 +29,6 @@ export async function DELETE(_, { params }) {
   }
   if (params.entity === "playlists") await (await col("classes")).deleteMany({ playlistId: id });
   await (await col(params.entity)).deleteOne({ _id });
+  invalidatePublicData();
   return NextResponse.json({ ok: true });
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
+import { invalidatePublicData } from "@/lib/cache";
 
 export async function POST(req) {
   if (!isAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -10,6 +11,7 @@ export async function POST(req) {
     const safeIds = ids.map(oid).filter(Boolean);
     if (!safeIds.length) throw new Error("No valid videos selected");
     const result = await (await col("classes")).deleteMany({ _id: { $in: safeIds } });
+    if (result.deletedCount) invalidatePublicData();
     return NextResponse.json({ deleted: result.deletedCount });
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 400 });

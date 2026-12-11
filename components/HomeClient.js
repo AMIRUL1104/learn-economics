@@ -12,6 +12,7 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
   const [feed, setFeed] = useState(classes);
   const [feedTotal, setFeedTotal] = useState(classTotal);
   const [feedLoading, setFeedLoading] = useState(false);
+  const [feedError, setFeedError] = useState("");
   const [loadingMore, setLoadingMore] = useState("");
   const loadBatch = (setLimit, current, total, key) => {
     if (loadingMore) return;
@@ -33,8 +34,16 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
 
   useEffect(() => {
     let ignore = false;
+    if (year === "All") {
+      setFeed(classes);
+      setFeedTotal(classTotal);
+      setFeedLoading(false);
+      setFeedError("");
+      return () => { ignore = true; };
+    }
     setFeedLoading(true);
-    fetch(`/api/feed?offset=0&limit=50&year=${encodeURIComponent(year)}`)
+    setFeedError("");
+    fetch(`/api/feed?offset=0&limit=24&year=${encodeURIComponent(year)}`)
       .then((r) => r.ok ? r.json() : Promise.reject(new Error("Could not load videos")))
       .then((d) => {
         if (!ignore) {
@@ -42,16 +51,17 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
           setFeedTotal(d.total || 0);
         }
       })
-      .catch(() => {})
+      .catch((error) => { if (!ignore) setFeedError(error.message); })
       .finally(() => { if (!ignore) setFeedLoading(false); });
     return () => { ignore = true; };
-  }, [year]);
+  }, [year, classes, classTotal]);
 
   async function loadMoreVideos() {
     if (feedLoading || feed.length >= feedTotal) return;
     setFeedLoading(true);
+    setFeedError("");
     try {
-      const r = await fetch(`/api/feed?offset=${feed.length}&limit=50&year=${encodeURIComponent(year)}`);
+      const r = await fetch(`/api/feed?offset=${feed.length}&limit=24&year=${encodeURIComponent(year)}`);
       if (!r.ok) throw new Error("Could not load more videos");
       const d = await r.json();
       setFeed((current) => {
@@ -59,8 +69,8 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
         return [...current, ...(d.items || []).filter((item) => !seen.has(item.id))];
       });
       setFeedTotal(d.total || 0);
-    } catch {
-      // Keep the previous feed visible and let the user retry.
+    } catch (error) {
+      setFeedError(error.message);
     } finally {
       setFeedLoading(false);
     }
@@ -76,6 +86,10 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
   const orderedPlaylists = year === "All" ? visiblePlaylists : [...visiblePlaylists].sort((a, b) =>
     Number(b.subject?.academicYear === year) - Number(a.subject?.academicYear === year));
   const cardSubjects = withDistinctSubjectIcons(orderedSubjects);
+  const playlistCounts = new Map();
+  for (const playlist of playlists) {
+    playlistCounts.set(playlist.subjectId, (playlistCounts.get(playlist.subjectId) || 0) + 1);
+  }
 
   return (
     <div className="space-y-10">
@@ -84,9 +98,35 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
           <h1 className="text-xl font-bold">Subjects</h1>
           <Link href="/subjects" className="text-sm font-semibold text-accent hover:underline">See All</Link>
         </div>
-        {orderedSubjects.length
-          ? <><Grid kind="subjects">{cardSubjects.slice(0, subjectLimit).map((s, index) => <SubjectCard key={s.id} s={s} index={index} n={playlists.filter((p) => p.subjectId === s.id).length} />)}</Grid><div className="mt-5 text-center">{cardSubjects.length > subjectLimit ? <><p className="mb-2 text-sm text-muted">Showing {subjectLimit} of {cardSubjects.length} subjects</p><button onClick={() => loadBatch(setSubjectLimit, subjectLimit, cardSubjects.length, "subjects")} disabled={!!loadingMore} className="rounded-lg border border-border bg-surface px-5 py-2 font-semibold disabled:opacity-60">{loadingMore === "subjects" ? "Loading..." : "Load More"}</button></> : <p className="text-sm font-semibold text-muted">All subjects loaded</p>}</div></>
-          : <Empty>No subjects yet. Check back soon.</Empty>}
+        {orderedSubjects.length ? (
+          <>
+            <Grid kind="subjects">
+              {cardSubjects.slice(0, subjectLimit).map((subject, index) => (
+                <SubjectCard
+                  key={subject.id}
+                  s={subject}
+                  index={index}
+                  n={playlistCounts.get(subject.id) || 0}
+                  priority={index === 0}
+                />
+              ))}
+            </Grid>
+            <div className="mt-5 text-center">
+              {cardSubjects.length > subjectLimit ? (
+                <>
+                  <p className="mb-2 text-sm text-muted">Showing {subjectLimit} of {cardSubjects.length} subjects</p>
+                  <button
+                    onClick={() => loadBatch(setSubjectLimit, subjectLimit, cardSubjects.length, "subjects")}
+                    disabled={!!loadingMore}
+                    className="rounded-lg border border-border bg-surface px-5 py-2 font-semibold disabled:opacity-60"
+                  >
+                    {loadingMore === "subjects" ? "Loading..." : "Load More"}
+                  </button>
+                </>
+              ) : <p className="text-sm font-semibold text-muted">All subjects loaded</p>}
+            </div>
+          </>
+        ) : <Empty>No subjects yet. Check back soon.</Empty>}
       </section>
       <section>
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -94,11 +134,12 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
           <Link href="/playlists" className="text-sm font-semibold text-accent hover:underline">See All</Link>
         </div>
         {orderedPlaylists.length
-          ? <><Row>{orderedPlaylists.slice(0, playlistLimit).map((p) => <div key={p.id} className="w-[78vw] max-w-80 shrink-0 snap-start sm:w-72"><PlaylistCard p={p} /></div>)}</Row><div className="mt-5 text-center">{orderedPlaylists.length > playlistLimit ? <><p className="mb-2 text-sm text-muted">Showing {playlistLimit} of {orderedPlaylists.length} playlists</p><button onClick={() => loadBatch(setPlaylistLimit, playlistLimit, orderedPlaylists.length, "playlists")} disabled={!!loadingMore} className="rounded-lg border border-border bg-surface px-5 py-2 font-semibold disabled:opacity-60">{loadingMore === "playlists" ? "Loading..." : "Load More"}</button></> : <p className="text-sm font-semibold text-muted">All playlists loaded</p>}</div></>
+          ? <><Row>{orderedPlaylists.slice(0, playlistLimit).map((p, index) => <div key={p.id} className="w-[78vw] max-w-80 shrink-0 snap-start sm:w-72"><PlaylistCard p={p} priority={index === 0} /></div>)}</Row><div className="mt-5 text-center">{orderedPlaylists.length > playlistLimit ? <><p className="mb-2 text-sm text-muted">Showing {playlistLimit} of {orderedPlaylists.length} playlists</p><button onClick={() => loadBatch(setPlaylistLimit, playlistLimit, orderedPlaylists.length, "playlists")} disabled={!!loadingMore} className="rounded-lg border border-border bg-surface px-5 py-2 font-semibold disabled:opacity-60">{loadingMore === "playlists" ? "Loading..." : "Load More"}</button></> : <p className="text-sm font-semibold text-muted">All playlists loaded</p>}</div></>
           : <Empty>No playlists available yet.</Empty>}
       </section>
       <section>
         <h2 className="mb-4 text-xl font-bold">Latest Classes</h2>
+        {feedError && <p role="alert" className="mb-3 text-sm text-rose-500">{feedError}</p>}
         {feed.length ? (
           <>
             <Grid kind="classes">{feed.map((c) => <ClassCard key={c.id} c={c} />)}</Grid>
