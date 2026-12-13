@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
 import { playlistIdFrom, playlistVideos } from "@/lib/youtube";
-import { refreshClasses } from "@/lib/stats";
 import { invalidatePublicData } from "@/lib/cache";
+
+export const maxDuration = 300;
 
 export async function POST(req) {
   if (!isAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -17,12 +18,9 @@ export async function POST(req) {
     if (!yid) throw new Error("This playlist does not have a valid YouTube playlist URL");
     const vids = await playlistVideos(yid), c = await col("classes");
     const have = new Set((await c.find({ playlistId }).toArray()).map((x) => x.ytId));
-    const last = await c.find({ playlistId }).sort({ order: -1 }).limit(1).toArray();
-    let order = last[0]?.order || 0;
     const fresh = vids.slice(offset, offset + limit).filter((v) => !have.has(v.ytId)), now = Date.now();
     if (fresh.length) {
-      const r = await c.insertMany(fresh.map((v, i) => ({ title: v.title, playlistId, ytId: v.ytId, description: "", tags: "", notePdfUrl: "", infographicUrls: [], order: ++order, status: "published", createdAt: new Date(now + i) })));
-      try { await refreshClasses(fresh.map((v, i) => ({ id: String(r.insertedIds[i]), ytId: v.ytId }))); } catch {}
+      await c.insertMany(fresh.map((v, i) => ({ title: v.title, playlistId, ytId: v.ytId, description: "", tags: "", notePdfUrl: "", infographicUrls: [], order: v.position + 1, views: v.views, duration: v.duration, statsAt: now, status: "published", createdAt: new Date(now + i) })));
       invalidatePublicData();
     }
     return NextResponse.json({ added: fresh.length, total: vids.length, offset: offset + limit, hasMore: offset + limit < vids.length });

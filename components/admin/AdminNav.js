@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, Library, Menu, UserRound, X } from "lucide-react";
+import { BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, Library, Menu, Sparkles, UserRound, X } from "lucide-react";
 
 const links = [
   ["/admin", "Overview", LayoutDashboard, null],
@@ -11,6 +11,7 @@ const links = [
   ["/admin/teachers", "Teachers", UserRound, "teachers"],
   ["/admin/subjects", "Subjects", GraduationCap, "subjects"],
   ["/admin/classes", "Classes", BookOpen, "classes"],
+  ["/admin/discovery", "AI Discovery", Sparkles, "pendingDiscovery"],
   ["/admin/notes", "Note Review", ClipboardCheck, "pendingNotes"],
 ];
 const countFormat = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -65,6 +66,7 @@ export default function AdminNav({ counts }) {
             <section><h3 className="font-bold">Import from YouTube</h3><p>Add or edit a playlist with a YouTube playlist URL, then use Import. Existing videos are not duplicated.</p></section>
             <section><h3 className="font-bold">Split a playlist</h3><p>Open All Playlists, choose a playlist, select multiple videos, and choose Create Playlist from Selected. Enter a playlist title and optional teacher, then confirm.</p></section>
             <section><h3 className="font-bold">Automatic sync</h3><p>Views and subscribers refresh automatically every 72 hours. Sync Now performs a forced refresh.</p></section>
+            <section><h3 className="font-bold">AI Discovery</h3><p>Configure search, channel, and playlist seeds in AI Discovery. Runs are scheduled at 09:00 Asia/Dhaka; all suggestions remain in review until you approve them.</p></section>
           </div>
         </section>
       </div>}

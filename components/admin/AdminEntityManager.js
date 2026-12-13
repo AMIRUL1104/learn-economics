@@ -80,7 +80,10 @@ export default function AdminEntityManager({ entity, initialItems, lookups = {} 
           {visibleItems.map((teacher) => (
             <article key={teacher.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-surface p-3">
               {teacher.photoUrl ? <img src={teacher.photoUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" /> : <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-bg text-muted"><UserRound size={22} /></div>}
-              <h2 className="min-w-0 flex-1 truncate font-semibold">{teacher.name || "Unnamed teacher"}</h2>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-semibold">{teacher.name || "Unnamed teacher"}</h2>
+                {teacher.profileStatus === "placeholder" && <p className="mt-1 text-xs text-muted">Profile incomplete · {teacher.missingFields?.length || 0} fields missing</p>}
+              </div>
               <div className="relative shrink-0">
                 <button type="button" onClick={() => setOpenActions(openActions === teacher.id ? null : teacher.id)} aria-label={`Actions for ${teacher.name || "teacher"}`} className="grid h-8 w-8 place-items-center rounded-full hover:bg-bg"><MoreVertical size={18} /></button>
                 {openActions === teacher.id && <div className="absolute right-0 top-9 z-20 w-40 rounded-lg border border-border bg-surface p-1 shadow-xl">
@@ -118,7 +121,7 @@ export default function AdminEntityManager({ entity, initialItems, lookups = {} 
         <section role="dialog" aria-modal="true" aria-labelledby="teacher-profile-title" className="max-h-[85vh] w-full max-w-xl overflow-auto rounded-xl border border-border bg-surface p-5">
           <div className="flex items-center justify-between gap-3"><h2 id="teacher-profile-title" className="text-xl font-bold">Teacher Profile</h2><button type="button" onClick={() => setTeacherProfile(null)} aria-label="Close teacher profile" className="grid h-9 w-9 place-items-center rounded-full hover:bg-bg">×</button></div>
           <div className="mt-5 flex items-center gap-4">{teacherProfile.photoUrl ? <img src={teacherProfile.photoUrl} alt={teacherProfile.name || "Teacher"} className="h-20 w-20 rounded-full object-cover" /> : <div className="grid h-20 w-20 place-items-center rounded-full bg-bg text-muted"><UserRound size={32} /></div>}<h3 className="text-2xl font-bold">{teacherProfile.name || "Unnamed teacher"}</h3></div>
-          <dl className="mt-5 space-y-4"><div><dt className="text-sm font-semibold text-muted">Bio</dt><dd className="mt-1 whitespace-pre-wrap">{teacherProfile.bio || "No bio provided."}</dd></div><div><dt className="text-sm font-semibold text-muted">YouTube Channel</dt><dd className="mt-1 break-all">{teacherProfile.channelUrl ? <a href={teacherProfile.channelUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">{teacherProfile.channelUrl}</a> : "No channel provided."}</dd></div></dl>
+          <dl className="mt-5 space-y-4"><div><dt className="text-sm font-semibold text-muted">Bio</dt><dd className="mt-1 whitespace-pre-wrap">{teacherProfile.bio || "No bio provided."}</dd></div><div><dt className="text-sm font-semibold text-muted">YouTube Channel</dt><dd className="mt-1 break-all">{teacherProfile.channelUrl ? <a href={teacherProfile.channelUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">{teacherProfile.channelUrl}</a> : "No channel provided."}</dd></div>{teacherProfile.missingFields?.length > 0 && <div><dt className="text-sm font-semibold text-muted">Profile checklist</dt><dd className="mt-1">Missing: {teacherProfile.missingFields.join(", ")}</dd></div>}{teacherProfile.channelId && <div><dt className="text-sm font-semibold text-muted">YouTube Channel ID</dt><dd className="mt-1 break-all">{teacherProfile.channelId}</dd></div>}</dl>
         </section>
       </div>}
     </section>

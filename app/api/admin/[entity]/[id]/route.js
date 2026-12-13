@@ -13,6 +13,14 @@ export async function PUT(req, { params }) {
     const doc = prepare(params.entity, await req.json());
     const c = await col(params.entity);
     if (params.entity === "subjects" && (await c.findOne({ slug: doc.slug, _id: { $ne: _id } }))) throw new Error("This slug already exists");
+    if (params.entity === "teachers") {
+      const current = await c.findOne({ _id });
+      if (current?.profileStatus === "placeholder") {
+        const remaining = (current.missingFields || []).filter((field) => !doc[field]);
+        doc.missingFields = remaining;
+        doc.profileStatus = remaining.length ? "placeholder" : "complete";
+      }
+    }
     await c.updateOne({ _id }, { $set: doc });
     invalidatePublicData();
     return NextResponse.json({ ok: true });
