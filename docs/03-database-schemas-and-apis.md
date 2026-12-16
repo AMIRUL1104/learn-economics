@@ -37,7 +37,7 @@ AI publish path-এ অতিরিক্ত fields:
 | `discoveryStagingId` | সংশ্লিষ্ট staging ObjectId-এর string; retry lookup |
 | `createdAt` | playlist create time |
 
-AI approval চলাকালে playlist `draft`, সব classes প্রস্তুত হওয়ার পরে `published` হয়। Subject ও Teacher ID string হিসেবে রাখা হয়।
+নতুন AI playlist approval চলাকালে `draft`, সব classes প্রস্তুত হওয়ার পরে `published` হয়। Staging-এর optional `targetPlaylistId` exact existing playlist approval-এ ব্যবহার হয়; existing playlist-এর metadata বা আগের classes overwrite/delete হয় না। Subject ও Teacher ID string হিসেবে রাখা হয়।
 
 ### `classes`
 
@@ -56,11 +56,12 @@ Discovery publish-এ class fields:
 | `notePdfUrl` | initial empty string |
 | `infographicUrls` | initial empty array |
 | `order` | reviewer-edited display order |
+| `lectureNumber`, `canonicalChapter`, `seriesTitle` | Discovery ordering and canonical topic/series metadata; lecture number is kept separate from chapter grouping |
 | `status` | insert-এর সময় `draft`, successful publish শেষে `published` |
 | `discovery` | source YouTube metadata snapshot |
 | `createdAt` | insert time |
 
-Legacy playlist import অতিরিক্ত `views`, `duration`, `statsAt` store করে। `classes` schema code path-ভেদে বাড়তে পারে; উপরোক্ত list একটিমাত্র MongoDB-enforced schema নয়।
+Manual YouTube playlist import অতিরিক্ত `views`, `duration`, `statsAt`, `sourcePosition`, `source: "youtube-playlist-import"` store করে; `order = sourcePosition + 1`. Manual importer short video duration filter করে না; unavailable/private/deleted item বাদ দেয়। `classes` schema code path-ভেদে বাড়তে পারে; উপরোক্ত list একটিমাত্র MongoDB-enforced schema নয়।
 
 ### `teachers`
 
@@ -76,7 +77,7 @@ Generic Teacher form: `name` (required), `bio`, `channelUrl`, `photoUrl`। Disc
 | `discoveryTeacherKey` | channel-based বা normalized-name-based retry/dedupe key |
 | `subscribers`, `statsAt` | existing statistics refresh workflow |
 
-Discovery-র new profile `photoUrl: ""` রাখে; UI fallback avatar icon ব্যবহার করে। Existing Teacher enrichment কেবল empty `channelId`, `channelUrl`, `bio` fill করে; populated field overwrite করে না।
+Discovery-র new profile `photoUrl: ""` রাখে; UI fallback avatar icon ব্যবহার করে। Existing Teacher enrichment কেবল empty `channelId`, `channelUrl`, `bio` fill করে; populated field overwrite করে না। Staging-এ `channelName` আলাদা fallback; verified personal name ছাড়া channel title থেকে Teacher draft তৈরি হয় না।
 
 ### `discoveryRuns`
 
@@ -99,15 +100,16 @@ Run counter-এ actual fetch count; “newUnique” হলো eligible এবং
 |---|---|
 | `_id` / `id` | Staging identity |
 | `runId` | originating discovery run string ID |
-| `groupKey` | run-এর মধ্যে deterministic grouping hash |
+| `groupKey` | subject + teacher + language + exact target/source playlist scope + canonical chapter থেকে deterministic, run-independent hash |
 | `status` | `pending`, `publishing`, `approved`, `rejected` |
-| `source.key`, `source.playlistId` | নতুন run-wide group-এ `source.key: "discovery"`; সব class একই YouTube playlist থেকে হলে `playlistId`, mixed/query source হলে empty |
-| `playlist` | proposed live playlist fields: `title`, `subjectId`, `teacherId`, `lang`, `ytPlaylistUrl`, `description`, `order`, `status` |
+| `source.key`, `source.playlistId` | `source.key: "discovery"`; group-এর সব video একই explicit seed playlist থেকে হলে ID, channel uploads/query হলে empty |
+| `sourceRuns[]` | একই pending group-এ class যোগ করা originating run IDs |
+| `playlist` | proposed live playlist fields: `title`, `subjectId`, `teacherId`, optional staging-only `targetPlaylistId`, `lang`, `ytPlaylistUrl`, `description`, `order`, `status` |
 | `subjectSnapshot` | review snapshot: `id`, `name`, `nameBn`, `academicYear` |
-| `teacher` | `existingTeacherId`, `name`, `updates`, optional `draft`, `missingFields`, `evidence: { name, source, excerpt }` |
-| `classes[]` | `ytId`, `title`, sanitized topic-only `description`, `suggestedChapterTitle`, `order`, `sourcePosition`, `metadata`, `confidence` |
-| `classes[].metadata` | YouTube metadata plus `isNonLecture`, `nonLectureReason` |
-| `relatedPlaylists[]` | সম্ভাব্য existing playlist reference `{ id, title }`; এটি publish-time append নয় |
+| `teacher` | `existingTeacherId`, verified personal `name`, separate `channelName`, missing-field-only `updates`, optional evidenced personal-name `draft`, `missingFields`, `evidence: { name, source, excerpt }` |
+| `classes[]` | `ytId`, `title`, sanitized topic-only `description`, `canonicalChapter`, `seriesTitle`, `suggestedChapterTitle`, `lectureNumber`, `order`, `sourcePosition`, `metadata`, `confidence` |
+| `classes[].metadata` | YouTube metadata plus source kind/memberships, source playlist ID/position, `isNonLecture`, `nonLectureReason` |
+| `relatedPlaylists[]` | সম্ভাব্য existing playlist reference `{ id, title, ytPlaylistUrl }`; exact matched target থাকলে reviewer approval-এ নতুন classes সেখানে append হয় |
 | `groupingReview` | related-topic bucket/singleton warning; singleton-এর জন্য `requiresSingletonApproval: true` |
 | `allowSingleton` | reviewer-এর explicit confirmation; classes একটিমাত্র হলে approval API এটি require করে |
 | `publish.playlistId` | created live playlist ID |
@@ -161,6 +163,7 @@ Discovery config document-এর selector `{ key: "youtubeDiscovery" }`:
 - `discoveryLocks`: `_id: "youtubeDiscovery"`, `runId`, `expiresAt`; lock lease 30 minutes।
 - `discoveryDailyUsage`: `day` (Asia/Dhaka date), `videoId`, `runId`, `createdAt`, `expiresAt`; `(day, videoId)` unique এবং TTL index 90 দিনের expiry set করে। Daily target reservation/দৈনিক পুনঃprocessing ঠেকায়।
 - `discoveryDailyQuota`: `day`, accumulated `units`, `expiresAt`; day unique ও TTL index। Request-এর আগে quota cost reserve করে।
+- `classes`: `{ playlistId, ytId }` unique partial index কেবল `source: "youtube-playlist-import"` docs-এ প্রয়োগ হয়; existing class docs index-এ বাধা দেয় না।
 
 ## Admin ও Cron API routes
 
@@ -238,7 +241,8 @@ PUT-এ playlist title, existing `subjectId`, language এবং at least one va
 
 - `/api/admin/[entity]` authenticated Admin-এর generic entity `GET`/`POST`; `entity` `lib/schema.js`-এ registered হতে হয়। Subject POST duplicate slug প্রত্যাখ্যান করে। Successful POST `invalidatePublicData()` চালায়।
 - `/api/admin/[entity]/[id]`: authenticated `PUT`/`DELETE`; Subject/playlist delete সংশ্লিষ্ট live classes delete করতে পারে। Successful update/delete cache invalidate করে।
-- `/api/admin/sync` `POST { playlistId, offset, limit }`; playlist URL থেকে সম্পূর্ণ playlist fetch করে, 50 item window বেছে নেয়, same playlist-এর existing class IDs বাদ দেয়, `<300s` duration filter করা rows বাদ, live published classes insert করে। Response `{ added, total, offset, hasMore }`; added হলে public cache invalidate হয়। **এটি AI staging workflow নয়।**
+- Admin-এর New Playlist form-এ URL দিয়ে Save করলে playlist CRUD response-এর ID নিয়ে `/api/admin/sync`-এ `{ playlistId, all: true }` POST হয়; আলাদা Import action আর দরকার হয় না। URL না থাকলে শুধু playlist save হয়। Import failure হলে playlist save সফল হলেও failure আলাদা করে UI-তে দেখায় এবং retry করা যায়।
+- `/api/admin/sync` authenticated `POST { playlistId, all?: true, offset?, limit? }`; playlist URL থেকে সব `playlistItems` page (`nextPageToken`) পড়ে এবং `videos` API-তে available items যাচাই করে। Manual import-এ `duration < 300s` বাদ যায় না; private/deleted/unavailable item বাদ, `playlistId + ytId` pair-keyed upsert, source position/order সংরক্ষণ, classes `published`, এবং import write শেষে public cache invalidate হয়। `all: true` হলে একবারে সব available videos; response `{ added, total, offset: total, hasMore: false }`। `all` বাদ থাকলে Classes page-এর compatibility action 50-item window (`offset`, `limit`) নেয় এবং `{ added, total, offset, hasMore }` ফেরত দেয়। **এটি AI staging workflow নয়।**
 - `invalidatePublicData()` [`lib/cache.js`](../lib/cache.js)-এ Next cache tag `public-data` revalidate করে। Discovery success publish শেষে এবং partially published record লুকানোর সময় এটি call হয়; complete published-content edit-এর cache refresh তাই live public data update-এর অংশ।
 - `components/admin/AdminNav.js`-এর AI Discovery badge count `adminCounts()`-এ `stagingPlaylists` status `pending` count থেকে আসে।
 

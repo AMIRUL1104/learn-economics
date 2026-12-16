@@ -1,10 +1,29 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
-import { playlistIdFrom, playlistVideos } from "@/lib/youtube";
+import { playlistIdFrom, playlistVideos, playlistVideoUpserts } from "@/lib/youtube.mjs";
 import { invalidatePublicData } from "@/lib/cache";
 
 export const maxDuration = 300;
+
+let importIndexPromise;
+
+async function ensureImportIndex(collection) {
+  if (!importIndexPromise) {
+    importIndexPromise = collection.createIndex(
+      { playlistId: 1, ytId: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { source: "youtube-playlist-import" },
+        name: "manual_playlist_import_unique",
+      },
+    ).catch((error) => {
+      importIndexPromise = undefined;
+      throw error;
+    });
+  }
+  return importIndexPromise;
+}
 
 export async function POST(req) {
   if (!isAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -17,12 +36,25 @@ export async function POST(req) {
     const yid = playlistIdFrom(pl?.ytPlaylistUrl);
     if (!yid) throw new Error("This playlist does not have a valid YouTube playlist URL");
     const vids = await playlistVideos(yid), c = await col("classes");
-    const have = new Set((await c.find({ playlistId }).toArray()).map((x) => x.ytId));
-    const fresh = vids.slice(offset, offset + limit).filter((v) => !have.has(v.ytId)), now = Date.now();
-    if (fresh.length) {
-      await c.insertMany(fresh.map((v, i) => ({ title: v.title, playlistId, ytId: v.ytId, description: "", tags: "", notePdfUrl: "", infographicUrls: [], order: v.position + 1, views: v.views, duration: v.duration, statsAt: now, status: "published", createdAt: new Date(now + i) })));
+    await ensureImportIndex(c);
+    const allVideos = body.all === true;
+    const selected = allVideos ? vids : vids.slice(offset, offset + limit);
+    const now = Date.now();
+    let added = 0;
+    if (selected.length) {
+      const operations = playlistVideoUpserts(playlistId, selected, now);
+      for (let index = 0; index < operations.length; index += 500) {
+        const result = await c.bulkWrite(operations.slice(index, index + 500), { ordered: false });
+        added += result.upsertedCount || 0;
+      }
       invalidatePublicData();
     }
-    return NextResponse.json({ added: fresh.length, total: vids.length, offset: offset + limit, hasMore: offset + limit < vids.length });
+    const nextOffset = allVideos ? vids.length : offset + limit;
+    return NextResponse.json({
+      added,
+      total: vids.length,
+      offset: nextOffset,
+      hasMore: !allVideos && nextOffset < vids.length,
+    });
   } catch (e) { return NextResponse.json({ error: e.message }, { status: 400 }); }
 }

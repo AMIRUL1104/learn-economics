@@ -67,7 +67,7 @@ AI return করা `subjectId` অবশ্যই ওই read করা catalog
 2. `seedChannels`: channel metadata থেকে `relatedPlaylists.uploads` নিয়ে uploads playlist সম্পূর্ণ paginate করে।
 3. `seedQueries`: প্রতিটি query-তে YouTube `search` API-র এক page, সর্বোচ্চ 50 result নেয়। Search pagination code নেই।
 
-Candidate ID map-এ video dedupe করা হয়; একই video-র playlist source থাকলে সেটি search-only source-কে অগ্রাধিকার দেয়। এরপর সর্বোচ্চ 50 video ID করে `videos` API call এবং channel ID-র জন্য `channels` API call হয়।
+Candidate ID map-এ video dedupe হয়, তবে সব source membership ও প্রতিটি playlist-এর position রাখা হয়। Explicit `seed-playlist` provenance, `channel-uploads` provenance এবং search আলাদা থাকে; `UU...` uploads playlist-কে chapter playlist ধরা হয় না। Duplicate video থাকলে explicit seed playlist source-কে search/channel source-এর ওপর অগ্রাধিকার দেওয়া হয়। এরপর সর্বোচ্চ 50 video ID করে `videos` API call এবং channel ID-র জন্য `channels` API call হয়।
 
 সংগ্রহ করা তথ্যের মধ্যে `videoId`, title, description excerpt, `channelId`, `channelTitle`, `playlistId`, position, `durationSeconds`, `publishedAt`, `embeddable`, `privacyStatus`, thumbnails, audio/default language ও tags আছে। Channel record-এ title, description, channel URL, thumbnails, uploads playlist ID থাকে। API request-এ request type অনুযায়ী quota estimate আছে: `search` 100 units, বাকি endpoint call 1 unit; retry-ও reservation নেয়। DB daily quota reservation `discoveryDailyQuota`-তে হয়।
 
@@ -86,13 +86,13 @@ Candidate ID map-এ video dedupe করা হয়; একই video-র playlist
 - পাশাপাশি staging collection-এর অন্য status-ও,
 - `rejectedVideoIds`-এ `videoId`
 
-দিয়ে বাদ দেয়। Run counters-এ `fetched`, `alreadyInDb`, `alreadyStaged`, `rejected`, `filtered`, `newUnique` দেখায়। Daily target preset 100/200/300/400/500 অথবা custom positive integer; target hard cutoff নয়। Daily usage reservation cap হলো `dailyTarget + 25`, তাই target 200 হলে 202 eligible video পাওয়া গেলে 202-ই নেওয়া যায়। একই Dhaka calendar day-তে অন্য run-এর জন্য reservation করা IDs আবার নেয় না।
+দিয়ে বাদ দেয়। Run counters-এ `fetched`, `alreadyInDb`, `alreadyStaged`, `rejected`, `filtered`, `newUnique` দেখায়। Daily target preset 100/200/300/400/500 অথবা custom positive integer; target hard cutoff নয়। Daily usage reservation cap হলো `dailyTarget + 25`, তাই target 200 হলে 202 eligible video পাওয়া গেলে 202-ই নেওয়া যায়। Explicit seed playlist-এর eligible নতুন ভিডিও ওই দিনের remaining capacity-তে একসাথে না ধরলে cohort defer হয়; partial playlist run-to-run ভেঙে stage হয় না। অন্য seed/query candidates অবশিষ্ট capacity ব্যবহার করতে পারে। একই Dhaka calendar day-তে অন্য run-এর জন্য reservation করা IDs আবার নেয় না।
 
 ### 5. AI classification ও batching
 
 Unique candidate থেকে target/soft-overage অনুযায়ী নির্বাচিত video `slice(..., 25)` করে পাঠানো হয়। Batch-এর classification ও video metadata `discoveryCandidates` collection-এ upsert হয়; একই run resume হলে সংরক্ষিত batch আবার AI-তে পাঠাতে হয় না। সব batch শেষে server নতুন করে classes, staging ও rejected IDs cross-check করে তারপর run-wide grouping করে staging লেখে। Candidate cache 90 দিনের TTL-এ expire হয়। Run-এর `settingsSnapshot` configuration-টি শুরুতে ধরা অবস্থায় রাখে।
 
-Prompt/output এবং provider retry/fallback-এর বিস্তারিত [02-ai-prompts-and-grouping-logic.md](./02-ai-prompts-and-grouping-logic.md)-এ আছে। Server-side validation subject ID, language `বাংলা`/`English`, non-empty `chapterTitle` এবং batch-এর video ID নিশ্চিত করে।
+Prompt/output এবং provider retry/fallback-এর বিস্তারিত [02-ai-prompts-and-grouping-logic.md](./02-ai-prompts-and-grouping-logic.md)-এ আছে। Server-side validation subject ID catalog-এ থাকা নিশ্চিত করে, language `বাংলা`/`English`, non-empty canonical chapter এবং batch-এর video ID যাচাই করে। Classifier-কে source playlist ID, per-source position, source kind ও membership list পাঠানো হয়। Teacher name metadata-তে ব্যক্তিগত নাম হিসেবে যাচাই না হলে channel title কেবল আলাদা channel fallback।
 
 Failed run resume may repeat YouTube fetching, but successfully saved classifications in `discoveryCandidates` are reused and are not sent to AI again for the same run.
 
@@ -101,13 +101,15 @@ Failed run resume may repeat YouTube fetching, but successfully saved classifica
 
 সব batch/seed query একত্র করার পরে প্রতি বৈধ classification-এর group identity SHA-256 hash-এ নেওয়া হয়:
 
-`subjectId + teacherIdentity + language + (matched existing playlist ID or normalizeName(canonical chapterTitle))`
+`subjectId + teacherIdentity + language + (matched existing playlist ID OR explicit seed playlist ID) + normalize(canonicalChapter)`
 
-Query/source key grouping-এ অংশ নেয় না, ফলে ভিন্ন query থেকে একই chapter-এর video একই group-এ যেতে পারে। AI catalog-এর existing playlist title/ID reference নেয় এবং canonical `chapterTitle` দেয়। একই context-এর chapter title-এর Jaccard token similarity `>= 0.5` হলে server group canonicalize করে। Group-এর class order explicit part/lecture number, একই YouTube playlist-এর `position`, publication date ও title দিয়ে সাজানো হয়। একাধিক video না মেলা singleton-গুলো একই subject/teacher/language-এর সবচেয়ে কাছের multi-video chapter-এ (title similarity ≥ 0.5) merge হয়; match না থাকলে `Related lectures` bucket-এ stage হয়। Group এক video-তেই থাকলে `groupingReview.requiresSingletonApproval` true হয়; admin explicit checkbox tick না করলে `approveStaging()` publish প্রত্যাখ্যান করে।
+Prompt/schema `canonicalChapter`/`seriesTitle`-কে per-video `lectureNumber`-ээс আলাদা করে; server chapter key-তে Lecture/Part/Chapter numbering-ийг normalize করে। Explicit seed playlist একই source cohort-কে ধরে রাখে, কিন্তু একমাত্র chapter key নয়: canonical chapter আলাদা হলে একই বড় subject playlist-এর ভিডিও আলাদা group হয়। Channel uploads playlist কখনো source grouping key নয়। Playlist-less videos subject + teacher + language + canonical chapter অনুযায়ী group হয়। Fuzzy title similarity দিয়ে আলাদা chapter force-merge হয় না; ambiguous/singleton proposal `Related lectures` review bucket-এ stage হয়। Group-এর class order `lectureNumber` → playlist position → publication date → title। Singleton হলে `groupingReview.requiresSingletonApproval` true থাকে।
 
-`topicDescription` ও `playlistDescription` AI-কে promotional/ad content বাদ দিয়ে লিখতে বলা হয় এবং server-side sanitizer promo-marked lines, URL ও email বাদ দেয়। কেবল বিজ্ঞাপন থাকলে description খালি থাকে; raw YouTube description fallback হয় না। AI `isNonLecture`/`nonLectureReason` flag দিলে reviewer queue-তে সতর্কতা দেখায়।
+একই deterministic `groupKey`-এর pending staging group পরের run-এ নতুন classes পেলে সেখানেই append হয়; `sourceRuns` originating run-গুলো রাখে। Exact existing playlist match থাকলে approval target-এর ID stage-এ সংরক্ষিত হয় এবং publish-এর সময় Subject/language/Teacher মিলিয়ে নতুন ভিডিও existing playlist-এ append হয়—existing playlist metadata বা আগের classes মুছে/overwrite হয় না। Target না থাকলে AI-owned playlist তৈরি হয়। Seed playlist-এর সব page ইতিমধ্যে fetch হয়; target cap-এ cohort না ধরলে defer হয়, পরের run-এ পুনরায় eligible থাকে। Playlist-less search candidate-এ YouTube parent playlist ID না থাকলে arbitrary playlist reverse-lookup করা যায় না।
 
-Group একই `runId` এবং `groupKey` দিয়ে `stagingPlaylists`-এ upsert হয়। Video `classes` array-তে `ytId`, title, ad-free topic description, suggested chapter title, order/sourcePosition, metadata, non-lecture flag ও confidence নিয়ে যোগ হয়। Playlist proposal-তে title, subjectId, teacherId, `lang`, source YouTube playlist URL (থাকলে), topic-only description, display order এবং status field থাকে। Staging record-এর নিজস্ব `status` শুরুতে `pending`।
+`topicDescription` ও `playlistDescription` AI-কে core topic summary হিসেবে লিখতে বলা হয়; server-side sanitizer promo-marked lines, URL, email ও phone pattern বাদ দেয়। কেবল বিজ্ঞাপন বা meaningful topic না থাকলে description খালি থাকে; raw YouTube description fallback হয় না। AI `isNonLecture`/`nonLectureReason` flag দিলে reviewer queue-তে সতর্কতা দেখায়।
+
+Group stable `groupKey` দিয়ে `stagingPlaylists`-এ pending item খোঁজে; নতুন হলে originating `runId` দিয়ে তৈরি হয়, existing pending group হলে classes dedupe করে যোগ হয়। Video `classes` array-তে `ytId`, title, canonical chapter, numeric lecture number, ad-free topic description, order/sourcePosition, metadata, non-lecture flag ও confidence থাকে। Playlist proposal-তে title, subjectId, teacherId, optional `targetPlaylistId`, `lang`, source YouTube playlist URL (থাকলে), topic-only description, display order এবং status field থাকে। Staging record-এর নিজস্ব `status` শুরুতে `pending`।
 
 ### 7. Review UI ও reviewer actions
 
@@ -123,11 +125,13 @@ Group একই `runId` এবং `groupKey` দিয়ে `stagingPlaylists`-এ
 `approveStaging()`-এ:
 
 1. staging status `pending` থেকে `publishing` claim হয়।
-2. Live playlist তৈরি/পাওয়া হয় `source: "ai-discovery"`, `discoveryStagingId` দিয়ে; playlist ও discovery-owned classes draft/hidden রাখা হয়।
+2. `targetPlaylistId` থাকলে existing playlist ID, subject, language ও teacher মিলিয়ে যাচাই হয়; অন্যথায় `source: "ai-discovery"`, `discoveryStagingId` দিয়ে নতুন playlist তৈরি হয়। নতুন playlist ও discovery-owned classes সম্পূর্ণ publish না হওয়া পর্যন্ত draft/hidden থাকে।
 3. Staged video ID-র class তৈরি/আপডেট হয় `discoveryVideoId` দিয়ে; existing live `ytId` অন্য record-এ থাকলে publish error হয়।
-4. Teacher matching/enrichment বা নতুন Teacher draft apply হয়।
-5. Playlist-এ Teacher ID, classes-এ published status, playlist-এ published status সেট হয়; staging status `approved` হয়।
+4. Teacher matching/enrichment (শুধু খালি field) বা explicitly evidenced personal name-এর Teacher draft apply হয়; channel title একা নতুন Teacher তৈরি করে না।
+5. Existing playlist target হলে আগের class/playlist fields অপরিবর্তিত থাকে; কেবল অনুমোদিত নতুন class যোগ হয়। New playlist path-এ classes ও playlist `published` হয়। Existing draft target draft-ই থাকে। Staging `approved` হয়।
 6. শেষে `invalidatePublicData()` হয়। Publish retry idempotency-র জন্য unique sparse `discoveryStagingId`, `discoveryVideoId`, Teacher discovery key এবং `publish` fields ব্যবহৃত হয়; flowটি MongoDB transaction নয়।
 
-Manual playlist import (`/api/admin/sync`) আলাদা legacy route: authenticated Admin live `classes` সরাসরি পায়, 50-item UI page-এ import করে এবং `duration >= 300` filter করে। এটি AI Review staging ব্যবহার করে না। বিস্তারিত [03-database-schemas-and-apis.md](./03-database-schemas-and-apis.md)।
+### 9. Manual playlist Save/import
+
+Admin-এর [Add Playlist form](../components/admin/AdminPlaylists.js)-এ YouTube URL দিয়ে Save করলে playlist CRUD সফল হওয়ার পর একই Save flow authenticated `/api/admin/sync`-এ `{ playlistId, all: true }` পাঠায়। Route `playlistIdFrom()` দিয়ে ID বের করে, `playlistVideos()`-এ `playlistItems`-এর সব `nextPageToken` page পড়ে এবং `playlist + ytId` pair-keyed upsert চালায়। `sourcePosition` ও `order` playlist position থেকে আসে; ৫ মিনিটের minimum duration নেই। Private/deleted/unavailable (video details না পাওয়া) item বাদ যায়। Cache invalidate হয়; selected playlist `draft` থাকলে public data layer সেটি hidden রাখে। Import failure স্পষ্ট দেখায় যে playlist save হয়েছে কিন্তু video import ব্যর্থ—retry সম্ভব। Admin Classes page-এর 50-item paged import action-ও রাখা হয়েছে, তবে New Playlist Save-এ সেটি দরকার হয় না। বিস্তারিত [03-database-schemas-and-apis.md](./03-database-schemas-and-apis.md)।
 

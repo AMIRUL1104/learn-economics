@@ -231,6 +231,9 @@ function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
             {suggestedTeacher.draft && <option value="__draft">Suggested draft: {suggestedTeacher.draft.name || "Name not detected"}</option>}
             {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
           </select>
+          {suggestedTeacher.channelName && !suggestedTeacher.existingTeacherId && !suggestedTeacher.draft && (
+            <p className="text-xs text-muted">Source channel: {suggestedTeacher.channelName}. This is not treated as a verified Teacher name.</p>
+          )}
         </label>
         <label className="block space-y-1">
           <span className="text-sm font-semibold">Language</span>
@@ -248,6 +251,9 @@ function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
           <textarea rows={3} value={draft.playlist.description || ""} onChange={(event) => setPlaylist("description", event.target.value)} className={input} />
         </label>
       </div>
+      {draft.playlist.targetPlaylistId && (
+        <p className="text-sm text-muted">After approval, these videos will be added to the matching existing playlist without replacing its details.</p>
+      )}
 
       {suggestedTeacher.draft && draft.teacherMode === "draft" && (
         <aside className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">

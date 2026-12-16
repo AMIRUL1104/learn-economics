@@ -172,8 +172,25 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not save playlist");
+      const playlistId = formItem?.id || result.id;
+      let importResult = null;
+      if (String(values.ytPlaylistUrl || "").trim()) {
+        setMessage("Playlist saved. Importing all YouTube videos...");
+        const importResponse = await fetch("/api/admin/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ playlistId, all: true }),
+        });
+        importResult = await importResponse.json();
+        if (!importResponse.ok) {
+          if (!formItem?.id) setFormItem({ ...values, id: playlistId });
+          throw new Error(`Playlist saved, but video import failed: ${importResult.error || "Unknown error"}`);
+        }
+      }
       setFormItem(undefined);
-      setMessage("Saved successfully.");
+      setMessage(importResult
+        ? `Saved and imported ${importResult.added} new classes (${importResult.total} available videos).`
+        : "Saved successfully.");
       await reload();
     } finally {
       setBusy(false);
