@@ -63,8 +63,8 @@ export default function AdminNav({ counts }) {
           <div className="flex items-center justify-between"><h2 id="admin-guide-title" className="text-xl font-bold">Admin Guide</h2><button type="button" onClick={() => setGuideOpen(false)} aria-label="Close admin guide" className="grid h-9 w-9 place-items-center rounded-full hover:bg-bg"><X size={19} /></button></div>
           <div className="mt-4 space-y-4 text-sm leading-relaxed">
             <section><h3 className="font-bold">Create content</h3><p>Add Teachers, Subjects, then Playlists. Create a Class and select its playlist and YouTube URL.</p></section>
-            <section><h3 className="font-bold">Import from YouTube</h3><p>Add or edit a playlist with a YouTube playlist URL, then use Import. Existing videos are not duplicated.</p></section>
-            <section><h3 className="font-bold">Split a playlist</h3><p>Open All Playlists, choose a playlist, select multiple videos, and choose Create Playlist from Selected. Enter a playlist title and optional teacher, then confirm.</p></section>
+            <section><h3 className="font-bold">Import from YouTube</h3><p>Add or edit a playlist with a YouTube playlist URL, then save, or use Sync from YouTube on the Classes page. Existing videos are not duplicated.</p></section>
+            <section><h3 className="font-bold">Split a playlist</h3><p>Open All Playlists, choose a playlist, select videos, then choose Create Playlist from Selected or Add to Existing Playlist.</p></section>
             <section><h3 className="font-bold">Automatic sync</h3><p>Views and subscribers refresh automatically every 72 hours. Sync Now performs a forced refresh.</p></section>
             <section><h3 className="font-bold">AI Discovery</h3><p>Configure search, channel, and playlist seeds in AI Discovery. Runs are scheduled at 09:00 Asia/Dhaka; all suggestions remain in review until you approve them.</p></section>
           </div>

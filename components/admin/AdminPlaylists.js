@@ -5,12 +5,17 @@ import Link from "next/link";
 import { MoreVertical, Plus, Search } from "lucide-react";
 import { thumb } from "@/lib/util";
 import AdminEntityForm from "./AdminEntityForm";
+import ChapterReview from "./ChapterReview";
+import { DEFAULT_FILTERS, SORTS, filterQuery } from "@/lib/playlist-admin.mjs";
+import { ENT } from "@/lib/schema";
 import Spinner from "./Spinner";
 
 const input = "w-full rounded-lg border border-border bg-surface px-3 py-2";
 const primary = "rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50";
 
-function PlaylistCard({ playlist, busy, onEdit, onDelete }) {
+const YEARS = ENT.subjects.fields.find((field) => field.k === "academicYear").opts;
+
+function PlaylistCard({ playlist, subjectName, busy, onEdit, onDelete }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuBelow, setMenuBelow] = useState(false);
   const buttonRef = useRef(null);
@@ -59,6 +64,7 @@ function PlaylistCard({ playlist, busy, onEdit, onDelete }) {
         <div className="p-3">
           <p className="line-clamp-2 text-sm text-muted">{playlist.firstClass?.title || "No videos yet"}</p>
           <h2 className="mt-1 line-clamp-2 font-bold">{playlist.title || "Untitled playlist"}</h2>
+          <p className="mt-1 text-xs text-muted">{subjectName} · {playlist.videoCount} videos{playlist.status === "draft" && <span className="ml-2 font-semibold text-amber-500">Draft</span>}</p>
         </div>
       </Link>
       <div className="relative mt-auto flex justify-end px-3 pb-3">
@@ -90,108 +96,129 @@ function PlaylistCard({ playlist, busy, onEdit, onDelete }) {
   );
 }
 
-export default function AdminPlaylists({ initialItems, initialTotal, teachers, subjects, initialSearch = "" }) {
+export default function AdminPlaylists({ initialItems, initialTotal, teachers, subjects, initialFilters }) {
   const [items, setItems] = useState(initialItems);
   const [total, setTotal] = useState(initialTotal);
-  const [offset, setOffset] = useState(initialItems.length);
-  const [hasMore, setHasMore] = useState(initialItems.length < initialTotal);
-  const [search, setSearch] = useState(initialSearch);
+  const [filters, setFilters] = useState(initialFilters);
   const [loading, setLoading] = useState(false);
   const [formItem, setFormItem] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const initialSearchRef = useRef(initialSearch);
+  const [splits, setSplits] = useState([]);
+  const [review, setReview] = useState(null);
+  const [fallback, setFallback] = useState(null);
+  const skipFirstLoad = useRef(filterQuery(initialFilters));
+  const latest = useRef(0);
+  const hasMore = items.length < total;
+  const query = filterQuery(filters);
+  const filtered = Object.keys(DEFAULT_FILTERS).some((key) => key !== "sort" && filters[key]);
+  const setFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value, ...(key === "year" ? { subjectId: "" } : {}) }));
 
-  useEffect(() => {
-    if (initialSearchRef.current === search) {
-      initialSearchRef.current = null;
-      return undefined;
-    }
-    let active = true;
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const response = await fetch(`/api/admin/playlists?skip=0&limit=30&search=${encodeURIComponent(search)}`);
-        if (response.status === 401) { window.location.href = "/admin/login"; return; }
-        if (!response.ok) throw new Error("Could not search playlists");
-        const page = await response.json();
-        const count = Number(response.headers.get("X-Total-Count")) || 0;
-        if (!active) return;
-        setItems(page);
-        setTotal(count);
-        setOffset(page.length);
-        setHasMore(page.length < count);
-      } catch (error) {
-        if (active) setMessage(error.message);
-      } finally {
-        if (active) setLoading(false);
-      }
-    }, 250);
-    return () => { active = false; clearTimeout(timer); };
-  }, [search]);
+  async function loadSplits() {
+    const response = await fetch("/api/admin/chapter-splits");
+    if (response.ok) setSplits(await response.json());
+  }
 
-  async function loadMore() {
-    if (loading || !hasMore) return;
-    setLoading(true);
+  useEffect(() => { loadSplits().catch(() => {}); }, []);
+
+  async function importAsOne() {
+    setBusy(true);
     try {
-      const response = await fetch(`/api/admin/playlists?skip=${offset}&limit=30&search=${encodeURIComponent(search)}`);
-      if (response.status === 401) { window.location.href = "/admin/login"; return; }
-      if (!response.ok) throw new Error("Could not load more playlists");
-      const page = await response.json();
-      const count = Number(response.headers.get("X-Total-Count")) || 0;
-      setItems((current) => [...current, ...page]);
-      setOffset((current) => current + page.length);
-      setTotal(count);
-      setHasMore(offset + page.length < count);
+      const response = await fetch("/api/admin/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...fallback, all: true, skipAnalysis: true }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not import playlist");
+      setFallback(null);
+      setFormItem(undefined);
+      setMessage(`Imported ${result.added} new classes as one playlist.`);
+      await reload();
     } catch (error) {
       setMessage(error.message);
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
-  async function reload() {
-    const response = await fetch(`/api/admin/playlists?skip=0&limit=30&search=${encodeURIComponent(search)}`);
-    if (response.status === 401) { window.location.href = "/admin/login"; return; }
-    if (!response.ok) throw new Error("Could not refresh playlists");
-    const page = await response.json();
-    const count = Number(response.headers.get("X-Total-Count")) || 0;
-    setItems(page);
-    setTotal(count);
-    setOffset(page.length);
-    setHasMore(page.length < count);
+  // Only the newest request may update the list.
+  async function fetchPage(params, skip = 0) {
+    const request = ++latest.current;
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/admin/playlists?skip=${skip}&limit=30&${params}`);
+      if (response.status === 401) { window.location.href = "/admin/login"; return; }
+      if (!response.ok) throw new Error("Could not load playlists");
+      const page = await response.json();
+      if (request !== latest.current) return;
+      setItems((current) => skip ? [...current, ...page.filter((item) => !current.some((known) => known.id === item.id))] : page);
+      setTotal(Number(response.headers.get("X-Total-Count")) || 0);
+    } catch (error) {
+      if (request === latest.current) setMessage(error.message);
+    } finally {
+      if (request === latest.current) setLoading(false);
+    }
   }
+
+  useEffect(() => {
+    if (skipFirstLoad.current === query) {
+      skipFirstLoad.current = null;
+      return undefined;
+    }
+    skipFirstLoad.current = null;
+    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+    const timer = setTimeout(() => fetchPage(query), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const loadMore = () => { if (!loading && hasMore) fetchPage(query, items.length); };
+  const reload = () => fetchPage(query);
 
   async function save(values) {
     setBusy(true);
+    setFallback(null);
+    // A playlist with no videos yet stays hidden until the chapter check passes.
+    const hold = !formItem?.firstClass && Boolean(String(values.ytPlaylistUrl || "").trim());
     try {
       const response = await fetch(`/api/admin/playlists${formItem?.id ? `/${formItem.id}` : ""}`, {
         method: formItem?.id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify(hold ? { ...values, status: "draft" } : values),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not save playlist");
       const playlistId = formItem?.id || result.id;
       let importResult = null;
       if (String(values.ytPlaylistUrl || "").trim()) {
-        setMessage("Playlist saved. Importing all YouTube videos...");
+        setMessage("Playlist saved. Checking videos for chapters...");
         const importResponse = await fetch("/api/admin/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ playlistId, all: true }),
+          body: JSON.stringify({ playlistId, all: true, ...(hold ? { publishStatus: values.status } : {}) }),
         });
         importResult = await importResponse.json();
         if (!importResponse.ok) {
           if (!formItem?.id) setFormItem({ ...values, id: playlistId });
+          setFallback({ playlistId, ...(hold ? { publishStatus: values.status } : {}) });
           throw new Error(`Playlist saved, but video import failed: ${importResult.error || "Unknown error"}`);
         }
       }
       setFormItem(undefined);
+      await loadSplits();
+      if (importResult?.needsApproval) {
+        setReview(importResult.split);
+        setMessage("");
+        if (!formItem?.id && query) setFilters(DEFAULT_FILTERS);
+        else await reload();
+        return;
+      }
       setMessage(importResult
         ? `Saved and imported ${importResult.added} new classes (${importResult.total} available videos).`
         : "Saved successfully.");
-      await reload();
+      // A new playlist must be visible: go back to newest first with no filters.
+      if (!formItem?.id && query) setFilters(DEFAULT_FILTERS);
+      else await reload();
     } finally {
       setBusy(false);
     }
@@ -207,6 +234,7 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
       setItems((current) => current.filter((item) => item.id !== id));
       setTotal((current) => Math.max(0, current - 1));
       setMessage("Deleted successfully.");
+      await loadSplits();
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -223,20 +251,56 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
         <button type="button" onClick={() => { setFormItem(null); setMessage(""); }} className={`${primary} inline-flex items-center gap-2`}><Plus size={18} />New Playlist</button>
       </div>
       {message && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm">{message}</p>}
-      {formItem !== undefined ? (
+      {fallback && !review && <button type="button" disabled={busy} onClick={importAsOne} className="mb-4 rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50">Import as one playlist without the chapter check</button>}
+      {!review && formItem === undefined && splits.map((split) => (
+        <div key={split.id} className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent bg-surface px-4 py-3 text-sm">
+          <span className="min-w-0 break-words"><strong>{split.playlistTitle}</strong> is waiting for chapter approval</span>
+          <button type="button" onClick={() => { setReview(split); setMessage(""); }} className={primary}>Review chapters</button>
+        </div>
+      ))}
+      {review ? (
+        <ChapterReview
+          key={review.id}
+          split={review}
+          onCancel={() => setReview(null)}
+          onApproved={async (result) => {
+            setReview(null);
+            setMessage(`Approved: ${result.playlists} playlists updated with ${result.videos} videos.`);
+            await Promise.all([loadSplits(), reload()]);
+          }}
+        />
+      ) : formItem !== undefined ? (
         <AdminEntityForm key={`playlist-${formItem?.id || "new"}`} entity="playlists" item={formItem} data={lookups} onSave={save} onCancel={() => setFormItem(undefined)} />
       ) : (
         <>
-          <label className="relative mb-4 block">
+          <label className="relative mb-3 block">
             <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search playlists" className={`${input} pl-9`} />
+            <input value={filters.search} onChange={(event) => setFilter("search", event.target.value)} placeholder="Search playlists" className={`${input} pl-9`} />
           </label>
+          <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-3">
+            {[
+              ["sort", "Sort", SORTS],
+              ["year", "Academic year", [["", "Any academic year"], ...YEARS.map((year) => [year, year === "All" ? "General (All years)" : year])]],
+              ["subjectId", "Subject", [["", "All subjects"], ...subjects.filter((subject) => !filters.year || (subject.academicYear || "All") === filters.year).map((subject) => [subject.id, subject.name])]],
+              ["teacherId", "Teacher", [["", "All teachers"], ["none", "No teacher"], ...teachers.map((teacher) => [teacher.id, teacher.name])]],
+              ["lang", "Language", [["", "All languages"], ["বাংলা", "Bengali"], ["English", "English"]]],
+              ["status", "Status", [["", "Any status"], ["published", "Published"], ["draft", "Draft"]]],
+            ].map(([key, label, options]) => (
+              <select key={key} aria-label={label} value={filters[key]} onChange={(event) => setFilter(key, event.target.value)} className={`${input} min-w-0 text-sm`}>
+                {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              </select>
+            ))}
+          </div>
+          <div className="mb-3 flex items-center justify-between gap-2 text-sm text-muted">
+            <p aria-live="polite">{loading ? "Loading..." : `${total} playlists`}</p>
+            {filtered && <button type="button" onClick={() => setFilters({ ...DEFAULT_FILTERS, sort: filters.sort })} className="font-semibold text-accent">Clear filters</button>}
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((playlist) => (
-              <PlaylistCard key={playlist.id} playlist={playlist} busy={busy} onEdit={setFormItem} onDelete={remove} />
+              <PlaylistCard key={playlist.id} playlist={playlist} subjectName={subjects.find((subject) => subject.id === playlist.subjectId)?.name || "No subject"} busy={busy} onEdit={setFormItem} onDelete={remove} />
             ))}
-            {!items.length && <p className="col-span-full py-12 text-center text-muted">{search ? "No playlists found." : "Nothing added yet."}</p>}
-            {hasMore && <div className="col-span-full text-center"><p className="mb-2 text-sm text-muted">Showing {items.length} of {total} playlists{search ? " matching your search" : ""}</p><button type="button" onClick={loadMore} disabled={loading} className="rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-60">{loading ? <span className="inline-flex items-center gap-2"><Spinner label="Loading playlists" size={16} />Loading...</span> : "Load More"}</button></div>}
+            {!items.length && <p className="col-span-full py-12 text-center text-muted">{filtered ? "No playlists match these filters." : "Nothing added yet."}</p>}
+            {hasMore && <div className="col-span-full text-center"><p className="mb-2 text-sm text-muted">Showing {items.length} of {total} playlists</p><button type="button" onClick={loadMore} disabled={loading} className="rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-60">{loading ? <span className="inline-flex items-center gap-2"><Spinner label="Loading playlists" size={16} />Loading...</span> : "Load More"}</button></div>}
             {!hasMore && items.length > 0 && <p className="col-span-full text-center text-sm font-semibold text-muted">All matching playlists loaded</p>}
           </div>
         </>

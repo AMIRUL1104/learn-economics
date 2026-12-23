@@ -1,10 +1,11 @@
 import AdminPlaylists from "@/components/admin/AdminPlaylists";
 import { adminEntity, adminPlaylists } from "@/lib/admin-data";
+import { readFilters } from "@/lib/playlist-admin.mjs";
 
 export default async function AdminPlaylistsPage({ searchParams }) {
-  const search = typeof searchParams?.search === "string" ? searchParams.search : "";
+  const filters = readFilters(searchParams);
   const [playlistPage, teachers, subjects] = await Promise.all([
-    adminPlaylists({ search }),
+    adminPlaylists(filters),
     adminEntity("teachers"),
     adminEntity("subjects"),
   ]);
@@ -14,7 +15,7 @@ export default async function AdminPlaylistsPage({ searchParams }) {
       initialTotal={playlistPage.total}
       teachers={teachers}
       subjects={subjects}
-      initialSearch={search}
+      initialFilters={filters}
     />
   );
 }

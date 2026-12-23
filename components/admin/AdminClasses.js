@@ -11,7 +11,7 @@ import Spinner from "./Spinner";
 const input = "w-full rounded-lg border border-border bg-surface px-3 py-2";
 const primary = "rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50";
 
-export default function AdminClasses({ initialItems, initialTotal, initialPlaylistId, initialOptions, initialOptionOffset, optionTotal, teachers, subjects }) {
+export default function AdminClasses({ initialItems, initialTotal, initialPlaylistId, initialOptions, teachers, subjects }) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [playlistId, setPlaylistId] = useState(initialPlaylistId);
@@ -19,10 +19,7 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
   const [classOffset, setClassOffset] = useState(initialItems.length);
   const [classHasMore, setClassHasMore] = useState(initialItems.length < initialTotal);
   const [classLoading, setClassLoading] = useState(false);
-  const [options, setOptions] = useState(initialOptions);
-  const [optionOffset, setOptionOffset] = useState(initialOptionOffset);
-  const [optionsHasMore, setOptionsHasMore] = useState(initialOptions.length < optionTotal);
-  const [optionsLoading, setOptionsLoading] = useState(false);
+  const options = initialOptions;
   const [search, setSearch] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [selectedClasses, setSelectedClasses] = useState([]);
@@ -32,8 +29,7 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
   const [message, setMessage] = useState("");
   const [split, setSplit] = useState(null);
   const [deleteSelected, setDeleteSelected] = useState(false);
-  const [importOffset, setImportOffset] = useState(0);
-  const [importHasMore, setImportHasMore] = useState(false);
+  const [append, setAppend] = useState(null);
 
   const playlist = options.find((item) => item.id === playlistId);
   const playlistName = (id) => options.find((item) => item.id === id)?.title || "—";
@@ -69,8 +65,6 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
     setPlaylistId(id);
     setSelectedClasses([]);
     setSearch("");
-    setImportOffset(0);
-    setImportHasMore(false);
     setClassLoading(true);
     setMessage("");
     router.replace(id ? `/admin/classes?playlistId=${encodeURIComponent(id)}` : "/admin/classes", { scroll: false });
@@ -92,25 +86,6 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
       setMessage(error.message);
     } finally {
       setClassLoading(false);
-    }
-  }
-
-  async function loadMoreOptions() {
-    if (optionsLoading || !optionsHasMore) return;
-    setOptionsLoading(true);
-    try {
-      const response = await fetch(`/api/admin/playlists?options=1&skip=${optionOffset}&limit=30`);
-      if (response.status === 401) { window.location.href = "/admin/login"; return; }
-      if (!response.ok) throw new Error("Could not load more playlist options");
-      const page = await response.json();
-      const total = Number(response.headers.get("X-Total-Count")) || 0;
-      setOptions((current) => [...current, ...page.filter((item) => !current.some((known) => known.id === item.id))]);
-      setOptionOffset((current) => current + page.length);
-      setOptionsHasMore(optionOffset + page.length < total);
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setOptionsLoading(false);
     }
   }
 
@@ -149,22 +124,47 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
     }
   }
 
-  async function importPlaylist(more = false) {
+  async function syncPlaylist() {
     if (!playlistId) return;
     setBusy(true);
-    setMessage("Importing YouTube playlist...");
+    setMessage("Syncing from YouTube...");
     try {
       const response = await fetch("/api/admin/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playlistId, offset: more ? importOffset : 0, limit: 50 }),
+        body: JSON.stringify({ playlistId, all: true }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not import playlist");
-      setImportOffset(result.offset || 0);
-      setImportHasMore(Boolean(result.hasMore));
-      setMessage(`Imported ${result.added} new classes (${result.total} total videos).`);
+      if (!response.ok) throw new Error(result.error || "Could not sync playlist");
+      setMessage(result.needsApproval
+        ? "Several chapters or extra videos found. Nothing was imported: approve the split in All Playlists."
+        : `Added ${result.added} new videos (${result.total} on YouTube).`);
       await fetchClasses(playlistId);
+      router.refresh();
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function appendToPlaylist(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/playlist-append", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(append),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not add videos");
+      setAppend(null);
+      setSelectedClasses([]);
+      setMessage(`Added ${result.moved} videos.${result.skipped ? ` Skipped ${result.skipped} already in that playlist.` : ""}`);
+      await fetchClasses(playlistId);
+      router.refresh();
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -241,18 +241,17 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
                 <option value="">All playlists</option>
                 {options.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
               </select>
-              {optionsHasMore && <button type="button" onClick={loadMoreOptions} disabled={optionsLoading} className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-60">{optionsLoading ? <Spinner label="Loading playlist options" size={16} /> : "Load More Playlists"}</button>}
             </div>
             {playlistId && <div className="flex flex-wrap gap-2">
-              {playlist?.ytPlaylistUrl && <button type="button" onClick={() => { setImportOffset(0); setImportHasMore(false); importPlaylist(); }} disabled={busy} className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-60">{busy ? <Spinner label="Importing videos" size={16} /> : "Import 50 Videos"}</button>}
+              {playlist?.ytPlaylistUrl && <button type="button" onClick={syncPlaylist} disabled={busy} className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-60">{busy ? <Spinner label="Syncing videos" size={16} /> : "Sync from YouTube"}</button>}
               {selectedClasses.length > 0 && <>
                 <button type="button" onClick={() => {
                   const source = options.find((item) => item.id === items.find((item) => item.id === selectedClasses[0])?.playlistId);
                   setSplit({ title: "", teacherId: "", subjectId: source?.subjectId || "", classIds: selectedClasses });
                 }} className={primary}>Create Playlist from Selected</button>
+                <button type="button" onClick={() => { setMessage(""); setAppend({ targetId: "", classIds: selectedClasses }); }} className="rounded-lg border border-accent px-4 py-2 font-semibold">Add to Existing Playlist</button>
                 <button type="button" onClick={() => setDeleteSelected(true)} className="rounded-lg border border-rose-500 px-4 py-2 font-semibold text-rose-500">Delete Selected</button>
               </>}
-              {importHasMore && <button type="button" onClick={() => importPlaylist(true)} disabled={busy} className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-60">Load More Imported Videos</button>}
             </div>}
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
@@ -267,8 +266,9 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
                   <p className="mt-2 flex items-center gap-1 text-xs font-semibold"><Eye size={13} />{fmtCount(item.views || 0)}</p>
                   <div className="relative mt-auto flex justify-end pt-2">
                     <button type="button" onClick={() => setOpenActions(openActions === item.id ? null : item.id)} aria-label={`Actions for ${item.title}`} className="grid h-8 w-8 place-items-center rounded-full hover:bg-bg"><MoreVertical size={18} /></button>
-                    {openActions === item.id && <div className="absolute bottom-9 right-0 z-20 w-32 rounded-lg border border-border bg-surface p-1 shadow-xl">
+                    {openActions === item.id && <div className="absolute bottom-9 right-0 z-20 w-44 rounded-lg border border-border bg-surface p-1 shadow-xl">
                       <button type="button" onClick={() => { setOpenActions(null); setFormItem(item); }} className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-bg">Edit</button>
+                      <button type="button" onClick={() => { setOpenActions(null); setMessage(""); setAppend({ targetId: "", classIds: [item.id] }); }} className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-bg">Add to playlist</button>
                       <button type="button" disabled={busy} onClick={() => { setOpenActions(null); removeClass(item.id); }} className="block w-full rounded px-3 py-2 text-left text-sm text-rose-500 hover:bg-bg">Delete</button>
                     </div>}
                   </div>
@@ -281,6 +281,16 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
         </>
       )}
       {deleteSelected && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-sm space-y-4 rounded-xl border border-border bg-surface p-5"><h2 className="text-xl font-bold">Delete selected videos?</h2><p className="text-sm text-muted">This permanently deletes {selectedClasses.length} selected video(s) from the database.</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setDeleteSelected(false)} className="rounded-lg border border-border px-4 py-2 font-semibold">Cancel</button><button type="button" onClick={bulkDeleteSelected} disabled={busy} className="rounded-lg bg-rose-600 px-4 py-2 font-semibold text-white">{busy ? <Spinner label="Deleting selected videos" size={16} /> : `Delete ${selectedClasses.length}`}</button></div></div></div>}
+      {append && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4"><form onSubmit={appendToPlaylist} role="dialog" aria-modal="true" aria-labelledby="append-title" className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-surface p-5">
+        <h2 id="append-title" className="text-xl font-bold">Add to Existing Playlist</h2>
+        <p className="text-sm text-muted">{append.classIds.length} video(s) will move to the end of the chosen playlist.</p>
+        <label className="block space-y-1"><span className="text-sm font-semibold">Target playlist *</span><select required value={append.targetId} onChange={(event) => setAppend({ ...append, targetId: event.target.value })} className={input}>
+          <option value="">— Select —</option>
+          {options.filter((option) => !append.classIds.every((id) => items.find((item) => item.id === id)?.playlistId === option.id)).map((option) => <option key={option.id} value={option.id}>{option.title} ({subjectName(option.subjectId)}{option.status === "draft" ? ", draft" : ""})</option>)}
+        </select></label>
+        {message && <p role="alert" className="text-sm text-rose-500">{message}</p>}
+        <div className="flex justify-end gap-2"><button type="button" onClick={() => setAppend(null)} className="rounded-lg border border-border px-4 py-2 font-semibold">Cancel</button><button disabled={busy || !append.targetId} className={primary}>{busy ? <Spinner label="Adding videos" size={16} /> : "Add videos"}</button></div>
+      </form></div>}
       {split && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4"><form onSubmit={createSplitPlaylist} role="dialog" aria-modal="true" className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-surface p-5">
         <div className="flex items-center justify-between"><h2 className="text-xl font-bold">Create Playlist from Selected</h2><button type="button" onClick={() => setSplit(null)} className="grid h-9 w-9 place-items-center rounded-full hover:bg-bg">×</button></div>
         <p className="text-sm text-muted">{split.classIds.length} selected classes</p>

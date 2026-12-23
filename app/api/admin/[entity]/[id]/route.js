@@ -34,8 +34,10 @@ export async function DELETE(_, { params }) {
     const pls = (await (await col("playlists")).find({ subjectId: id }).toArray()).map((p) => String(p._id));
     await (await col("classes")).deleteMany({ playlistId: { $in: pls } });
     await (await col("playlists")).deleteMany({ subjectId: id });
+    await (await col("chapterSplits")).deleteMany({ subjectId: id });
   }
   if (params.entity === "playlists") await (await col("classes")).deleteMany({ playlistId: id });
+  if (params.entity === "playlists") await (await col("chapterSplits")).deleteMany({ playlistId: id });
   await (await col(params.entity)).deleteOne({ _id });
   invalidatePublicData();
   return NextResponse.json({ ok: true });

@@ -3,6 +3,9 @@ import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
 import { playlistIdFrom, playlistVideos, playlistVideoUpserts } from "@/lib/youtube.mjs";
 import { invalidatePublicData } from "@/lib/cache";
+import { runModels } from "@/lib/ai-classifier";
+import { checkChapters } from "@/lib/chapter-split.mjs";
+import { excludeMoved } from "@/lib/playlist-admin.mjs";
 
 export const maxDuration = 300;
 
@@ -30,31 +33,31 @@ export async function POST(req) {
   try {
     const body = await req.json();
     const { playlistId } = body;
-    const offset = Math.max(0, Number(body.offset) || 0);
-    const limit = Math.min(50, Math.max(1, Number(body.limit) || 50));
     const pl = await (await col("playlists")).findOne({ _id: oid(playlistId) });
     const yid = playlistIdFrom(pl?.ytPlaylistUrl);
     if (!yid) throw new Error("This playlist does not have a valid YouTube playlist URL");
-    const vids = await playlistVideos(yid), c = await col("classes");
+    const fetched = await playlistVideos(yid), c = await col("classes");
+    const vids = excludeMoved(fetched, await c.find({ movedFrom: playlistId }, { projection: { ytId: 1 } }).toArray());
     await ensureImportIndex(c);
-    const allVideos = body.all === true;
-    const selected = allVideos ? vids : vids.slice(offset, offset + limit);
+    const gate = await checkChapters({ col, oid, analyze: runModels }, pl, yid, vids, { skip: body.skipAnalysis === true, publishStatus: body.publishStatus });
+    if (gate.needsApproval || gate.alreadySplit) {
+      return NextResponse.json({ ...gate, added: 0, total: vids.length });
+    }
     const now = Date.now();
     let added = 0;
-    if (selected.length) {
-      const operations = playlistVideoUpserts(playlistId, selected, now);
+    if (vids.length) {
+      const operations = playlistVideoUpserts(playlistId, vids, now);
       for (let index = 0; index < operations.length; index += 500) {
         const result = await c.bulkWrite(operations.slice(index, index + 500), { ordered: false });
         added += result.upsertedCount || 0;
       }
       invalidatePublicData();
     }
-    const nextOffset = allVideos ? vids.length : offset + limit;
-    return NextResponse.json({
-      added,
-      total: vids.length,
-      offset: nextOffset,
-      hasMore: !allVideos && nextOffset < vids.length,
-    });
+    // New playlists are held as drafts until the chapter check passes.
+    if (["published", "draft"].includes(body.publishStatus)) {
+      await (await col("playlists")).updateOne({ _id: pl._id }, { $set: { status: body.publishStatus } });
+      invalidatePublicData();
+    }
+    return NextResponse.json({ added, total: vids.length });
   } catch (e) { return NextResponse.json({ error: e.message }, { status: 400 }); }
 }
