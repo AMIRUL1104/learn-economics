@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, Library, Menu, Sparkles, UserRound, X } from "lucide-react";
+import { BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, Library, Menu, Sparkles, Tv, UserRound, X } from "lucide-react";
 
 const links = [
   ["/admin", "Overview", LayoutDashboard, null],
   ["/admin/playlists", "All Playlists", Library, "playlists"],
   ["/admin/teachers", "Teachers", UserRound, "teachers"],
+  ["/admin/channels", "Channels", Tv, null],
   ["/admin/subjects", "Subjects", GraduationCap, "subjects"],
   ["/admin/classes", "Classes", BookOpen, "classes"],
   ["/admin/discovery", "AI Discovery", Sparkles, "pendingDiscovery"],

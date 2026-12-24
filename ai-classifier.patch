@@ -1,0 +1,45 @@
+--- a/lib/ai-classifier.js	2026-12-24 05:30:58.134030927 +0000
++++ b/lib/ai-classifier.js	2026-12-24 05:30:58.135417396 +0000
+@@ -117,6 +117,7 @@
+   if (!response.ok) {
+     const error = new Error(body.error?.message || `Gemini request failed (${response.status})`);
+     error.status = response.status;
++    error.retryAfter = response.headers.get("retry-after");
+     throw error;
+   }
+   const text = body.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
+@@ -146,6 +147,7 @@
+   if (!response.ok) {
+     const error = new Error(body.error?.message || `OpenRouter request failed (${response.status})`);
+     error.status = response.status;
++    error.retryAfter = response.headers.get("retry-after");
+     throw error;
+   }
+   return body.choices?.[0]?.message?.content;
+@@ -162,7 +164,8 @@
+       await wait(700 * (attempt + 1));
+     }
+   }
+-  throw new Error(`${label} model ${model} failed: ${lastError?.message || "unknown error"}`);
++  const failure = new Error(`${label} model ${model} failed: ${lastError?.message || "unknown error"}`);
++  throw Object.assign(failure, { status: lastError?.status, retryAfter: lastError?.retryAfter });
+ }
+ 
+ function validateClassifications(rows, videos) {
+@@ -197,12 +200,15 @@
+   if (!providers.length) throw new Error("Configure GEMINI_API_KEY or OPENROUTER_API_KEY with at least one free model.");
+ 
+   const failures = [];
++  let limited;
+   for (const [label, model, call] of providers) {
+     try {
+       return await tryProvider(label, model, async (selectedModel) => parse(parseJson(await call(selectedModel, prompt))));
+     } catch (error) {
+       failures.push(error.message);
++      if (error.status === 429) limited = error;
+     }
+   }
+-  throw new Error(`All configured free AI models failed. ${failures.join(" | ")}`);
++  const failure = new Error(`All configured free AI models failed. ${failures.join(" | ")}`);
++  throw Object.assign(failure, { status: limited?.status, retryAfter: limited?.retryAfter });
+ }

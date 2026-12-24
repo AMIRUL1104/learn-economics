@@ -59,6 +59,7 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
   const [files, setFiles] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [errorHref, setErrorHref] = useState("");
 
   function setValue(field, value) {
     setValues((current) => {
@@ -74,6 +75,7 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
     event.preventDefault();
     setBusy(true);
     setError("");
+    setErrorHref("");
     try {
       const prepared = { ...values };
       for (const field of fields) {
@@ -86,6 +88,7 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
       await onSave(prepared);
     } catch (submitError) {
       setError(submitError.message);
+      setErrorHref(submitError.href || "");
     } finally {
       setBusy(false);
     }
@@ -119,7 +122,7 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
         }
         return <label key={field.k} className="block space-y-1"><span className="text-sm font-semibold">{field.l}{field.req ? " *" : ""}</span>{control}</label>;
       })}
-      {error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
+      {error && <p role="alert" className="break-words text-sm text-rose-500">{error}{errorHref && <> · <a href={errorHref} className="font-semibold underline">Open playlist</a></>}</p>}
       <div className="flex gap-2">
         <button disabled={busy} className={primary}>{busy ? <span className="inline-flex items-center gap-2"><Spinner label="Saving" size={16} />Saving...</span> : "Save"}</button>
         <button type="button" onClick={onCancel} className="rounded-lg border border-border px-4 py-2 font-semibold">Cancel</button>

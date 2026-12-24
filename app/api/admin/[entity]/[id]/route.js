@@ -3,6 +3,7 @@ import { isAdmin } from "@/lib/auth";
 import { col, oid } from "@/lib/db";
 import { has, prepare } from "@/lib/schema";
 import { invalidatePublicData } from "@/lib/cache";
+import { updatePlaylist } from "@/lib/playlist-dedup.mjs";
 const err = (m, s = 400) => NextResponse.json({ error: m }, { status: s });
 
 export async function PUT(req, { params }) {
@@ -21,10 +22,11 @@ export async function PUT(req, { params }) {
         doc.profileStatus = remaining.length ? "placeholder" : "complete";
       }
     }
-    await c.updateOne({ _id }, { $set: doc });
+    if (params.entity === "playlists") await updatePlaylist(c, _id, doc);
+    else await c.updateOne({ _id }, { $set: doc });
     invalidatePublicData();
     return NextResponse.json({ ok: true });
-  } catch (e) { return err(e.message); }
+  } catch (e) { return e.duplicate ? NextResponse.json({ error: e.message, duplicate: e.duplicate }, { status: 409 }) : err(e.message); }
 }
 export async function DELETE(_, { params }) {
   if (!isAdmin()) return err("Unauthorized", 401);

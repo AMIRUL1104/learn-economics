@@ -5,7 +5,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test"
+    "test": "node --test",
+    "seed:channels": "node scripts/seed-channels.mjs",
+    "seed:subjects": "node scripts/seed-subjects.mjs",
+    "backfill:playlists": "node scripts/backfill-playlists.mjs"
   },
   "dependencies": {
     "cloudinary": "^2.7.0",

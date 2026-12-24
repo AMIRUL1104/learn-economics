@@ -37,7 +37,8 @@ export async function POST(req) {
     const yid = playlistIdFrom(pl?.ytPlaylistUrl);
     if (!yid) throw new Error("This playlist does not have a valid YouTube playlist URL");
     const fetched = await playlistVideos(yid), c = await col("classes");
-    const vids = excludeMoved(fetched, await c.find({ movedFrom: playlistId }, { projection: { ytId: 1 } }).toArray());
+    const moved = await c.find({ movedFrom: playlistId }, { projection: { ytId: 1 } }).toArray();
+    const vids = excludeMoved(fetched, [...moved, ...(pl.skippedYtIds || []).map((ytId) => ({ ytId }))]);
     await ensureImportIndex(c);
     const gate = await checkChapters({ col, oid, analyze: runModels }, pl, yid, vids, { skip: body.skipAnalysis === true, publishStatus: body.publishStatus });
     if (gate.needsApproval || gate.alreadySplit) {

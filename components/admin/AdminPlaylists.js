@@ -187,7 +187,7 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
         body: JSON.stringify(hold ? { ...values, status: "draft" } : values),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not save playlist");
+      if (!response.ok) throw Object.assign(new Error(result.error || "Could not save playlist"), { href: result.duplicate?.href });
       const playlistId = formItem?.id || result.id;
       let importResult = null;
       if (String(values.ytPlaylistUrl || "").trim()) {

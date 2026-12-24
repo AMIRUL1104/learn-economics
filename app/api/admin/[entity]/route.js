@@ -7,6 +7,7 @@ import { adminPlaylists, adminPlaylistOptions } from "@/lib/admin-data";
 import { readFilters } from "@/lib/playlist-admin.mjs";
 import { refreshClasses } from "@/lib/stats";
 import { invalidatePublicData } from "@/lib/cache";
+import { createPlaylist } from "@/lib/playlist-dedup.mjs";
 const deny = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 export async function GET(req, { params }) {
@@ -37,9 +38,9 @@ export async function POST(req, { params }) {
     const c = await col(params.entity);
     if (params.entity === "subjects" && (await c.findOne({ slug: doc.slug }))) throw new Error("This slug already exists");
     doc.createdAt = new Date();
-    const r = await c.insertOne(doc);
+    const r = params.entity === "playlists" ? await createPlaylist(c, doc) : await c.insertOne(doc);
     if (params.entity === "classes" && process.env.YOUTUBE_API_KEY) { try { await refreshClasses([{ id: String(r.insertedId), ytId: doc.ytId }]); } catch {} }
     invalidatePublicData();
     return NextResponse.json({ id: String(r.insertedId) });
-  } catch (e) { return NextResponse.json({ error: e.message }, { status: 400 }); }
+  } catch (e) { return NextResponse.json({ error: e.message, duplicate: e.duplicate }, { status: e.duplicate ? 409 : 400 }); }
 }
