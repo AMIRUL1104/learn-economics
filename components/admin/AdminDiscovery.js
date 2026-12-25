@@ -4,6 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Play, Save, Trash2 } from "lucide-react";
 import Spinner from "./Spinner";
+import { formatDateTime } from "@/lib/channel-ui.mjs";
+import { useSessionState } from "@/lib/session-state";
+import { isProvisionalTitle } from "@/lib/review-rules.mjs";
 
 const input = "w-full rounded-lg border border-border bg-surface px-3 py-2";
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50";
@@ -11,7 +14,10 @@ const secondary = "inline-flex items-center justify-center gap-2 rounded-lg bord
 const targetPresets = [100, 200, 300, 400, 500];
 
 function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
-  const [draft, setDraft] = useState(() => ({
+  const router = useRouter();
+  // Keyed by the video list, so a draft is dropped when the staged item changes.
+  const draftKey = `le:discovery:${item.id}:${item.classes.map((v) => v.ytId).join()}`;
+  const [draft, setDraft] = useSessionState(draftKey, {
     playlist: { ...item.playlist },
     classes: item.classes.map((video) => ({ ...video })),
     teacher: item.teacher ? {
@@ -21,7 +27,7 @@ function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
     } : null,
     teacherMode: item.playlist.teacherId ? "existing" : item.teacher?.draft ? "draft" : "none",
     allowSingleton: item.allowSingleton === true,
-  }));
+  });
   const [keptVideoIds, setKeptVideoIds] = useState(() => new Set(item.classes.map((video) => video.ytId)));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -58,6 +64,23 @@ function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
       ...current,
       teacher: { ...current.teacher, updates: { ...current.teacher.updates, [key]: value } },
     }));
+  }
+
+  const untitled = !draft.playlist.targetPlaylistId && isProvisionalTitle(draft.playlist.title);
+
+  async function generateTitle() {
+    setBusy("title");
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/discovery/staging/${item.id}/titles`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subjectId: draft.playlist.subjectId, videos: draft.classes.map((v) => ({ title: v.title })) }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not generate a title.");
+      setPlaylist("title", result.title);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusy("");
+    }
   }
 
   async function save() {
@@ -106,6 +129,7 @@ function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
       });
       const published = await publishResponse.json();
       if (!publishResponse.ok) throw new Error(published.error || "Could not publish this playlist.");
+      try { sessionStorage.removeItem(draftKey); } catch {}
       onRemove(item.id);
     } catch (reason) {
       setError(reason.message);
@@ -138,7 +162,7 @@ function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
         next.delete(ytId);
         return next;
       });
-      if (result.remaining) onUpdate(updated);
+      if (result.remaining) { onUpdate(updated); router.refresh(); }
       else onRemove(item.id);
     } catch (reason) {
       setError(reason.message);
@@ -321,11 +345,18 @@ function StageCard({ item, subjects, teachers, onUpdate, onRemove }) {
       </section>
 
       {error && <p role="alert" className="mt-4 rounded-lg border border-rose-500/30 p-3 text-sm text-rose-500">{error}</p>}
+      {draft.classes.length === 1 && !draft.allowSingleton && <p className="mt-4 text-sm text-amber-500">Blocks publishing: "{draft.playlist.title}" has one video. Tick the standalone confirmation above.</p>}
+      {untitled && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-amber-500">
+          <p>Blocks publishing: "{draft.playlist.title || "Untitled"}" ({draft.classes.length} videos) has no real chapter title.</p>
+          <button type="button" disabled={!!busy} onClick={generateTitle} className={secondary}>{busy === "title" ? <Spinner label="Generating title" size={16} /> : null}AI Chapter Title</button>
+        </div>
+      )}
       <footer className="mt-5 flex flex-wrap gap-2">
         <button type="button" disabled={!!busy} onClick={save} className={secondary}>
           {busy === "save" ? <Spinner label="Saving review" size={16} /> : <Save size={16} />}Save edits
         </button>
-        <button type="button" disabled={!!busy || !draft.classes.length || (draft.classes.length === 1 && !draft.allowSingleton)} onClick={approve} className={primary}>
+        <button type="button" disabled={!!busy || untitled || !draft.classes.length || (draft.classes.length === 1 && !draft.allowSingleton)} onClick={approve} className={primary}>
           {busy === "approve" ? <Spinner label="Publishing playlist" size={16} /> : <Check size={16} />}Approve &amp; Publish
         </button>
         <button type="button" disabled={!!busy} onClick={rejectPlaylist} className={`${secondary} text-rose-500`}>
@@ -544,7 +575,7 @@ export default function AdminDiscovery({ initialSettings, initialQueue, initialR
               <div key={run.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm">
                 <div>
                   <p className="font-semibold">{run.trigger === "cron" ? "Scheduled" : "Manual"} · {run.status}</p>
-                  <p className="text-xs text-muted">{run.createdAt ? new Date(run.createdAt).toLocaleString("en") : "Recently"} · Fetched {run.counters?.fetched || 0} · Already in DB {run.counters?.alreadyInDb || 0} · New unique {run.counters?.newUnique || 0}{run.counters?.quotaEstimate ? ` · YouTube quota ${run.counters.quotaEstimate}` : ""}</p>
+                  <p className="text-xs text-muted">{formatDateTime(run.createdAt) || "Recently"} · Fetched {run.counters?.fetched || 0} · Already in DB {run.counters?.alreadyInDb || 0} · New unique {run.counters?.newUnique || 0}{run.counters?.quotaEstimate ? ` · YouTube quota ${run.counters.quotaEstimate}` : ""}</p>
                   {run.error && <p className="mt-1 text-xs text-rose-500">{run.error}</p>}
                 </div>
                 {["failed", "running", "queued"].includes(run.status) && <button type="button" disabled={running} onClick={() => startRun(run.id)} className={secondary}>{running ? <Spinner label="Resuming run" size={16} /> : null}Resume</button>}

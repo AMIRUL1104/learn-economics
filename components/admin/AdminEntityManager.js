@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Image as ImageIcon, MoreVertical, Plus, UserRound } from "lucide-react";
 import { ENT } from "@/lib/schema";
 import AdminEntityForm from "./AdminEntityForm";
@@ -8,6 +9,7 @@ import AdminEntityForm from "./AdminEntityForm";
 const primary = "rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50";
 
 export default function AdminEntityManager({ entity, initialItems, lookups = {} }) {
+  const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [formItem, setFormItem] = useState(undefined);
   const [openActions, setOpenActions] = useState(null);
@@ -40,6 +42,7 @@ export default function AdminEntityManager({ entity, initialItems, lookups = {} 
       setFormItem(undefined);
       setMessage("Saved successfully.");
       await reload();
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -55,6 +58,7 @@ export default function AdminEntityManager({ entity, initialItems, lookups = {} 
       if (!response.ok) throw new Error(result.error || "Could not delete item");
       setItems((current) => current.filter((item) => item.id !== id));
       setMessage("Deleted successfully.");
+      router.refresh();
     } catch (error) {
       setMessage(error.message);
     } finally {

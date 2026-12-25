@@ -50,7 +50,7 @@ export function PlaylistCard({ p, priority = false }) {
       </div>
       <div className="flex flex-1 flex-col p-3 md:p-4">
         <h3 className="line-clamp-2 font-bold leading-snug">{p.title}</h3>
-        <p className="mt-1 text-sm text-muted">{p.teacher?.name || "—"}</p>
+        <p className="mt-1 text-sm text-muted">{p.channel?.name || p.teacher?.name || "—"}</p>
         <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
           {p.subject && <span className="rounded-full px-2 py-0.5 text-white" style={{ background: p.subject.color }}>{p.subject.name}</span>}
           {lang && <span className="rounded-full border border-border px-2 py-0.5">{lang}</span>}
@@ -69,7 +69,7 @@ export function ClassCard({ c, priority = false }) {
         {c.duration > 0 && <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{fmtDur(c.duration)}</span>}
       </div>
       <h3 className="mt-3 line-clamp-2 font-semibold leading-snug">{c.title}</h3>
-      <p className="mt-1 flex items-center gap-1 line-clamp-1 text-sm text-muted">{c.teacher?.name || c.subject?.name}{c.views > 0 && <><span>·</span><Eye size={14} />{fmtCount(c.views)}</>}</p>
+      <p className="mt-1 flex items-center gap-1 line-clamp-1 text-sm text-muted">{c.channel?.name || c.teacher?.name || c.subject?.name}{c.views > 0 && <><span>·</span><Eye size={14} />{fmtCount(c.views)}</>}</p>
       <p className="line-clamp-1 text-xs text-muted">{c.playlistTitle}</p>
     </Link>
   );

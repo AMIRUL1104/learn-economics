@@ -3,12 +3,19 @@
 import { useState } from "react";
 import { thumb } from "@/lib/util";
 import Spinner from "./Spinner";
+import { needsTitle } from "@/lib/review-rules.mjs";
+import { useSessionState } from "@/lib/session-state";
 
 const input = "w-full rounded-lg border border-border bg-surface px-3 py-2";
 
 export default function ChapterReview({ split, onApproved, onCancel }) {
-  const [chapters, setChapters] = useState(split.chapters);
-  const [assignments, setAssignments] = useState(() => Object.fromEntries(split.videos.map((video) => [video.ytId, video.chapter])));
+  const [draft, setDraft] = useSessionState(`le:split:${split.id}`, {
+    chapters: split.chapters,
+    assignments: Object.fromEntries(split.videos.map((video) => [video.ytId, video.chapter])),
+  });
+  const { chapters, assignments } = draft;
+  const setChapters = (next) => setDraft((current) => ({ ...current, chapters: next }));
+  const setAssignments = (next) => setDraft((current) => ({ ...current, assignments: next }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -22,6 +29,23 @@ export default function ChapterReview({ split, onApproved, onCancel }) {
     setChapters([...chapters, { key: `c${next}`, title: "", playlistId: "" }]);
   }
 
+  const untitled = chapters.filter((chapter) => !chapter.playlistId && inChapter(chapter.key).length && needsTitle(chapter, split.playlistTitle));
+
+  async function generateTitles() {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/chapter-splits/${split.id}/titles`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not generate titles");
+      setDraft((current) => ({ ...current, chapters: current.chapters.map((c) => result.titles[c.key] ? { ...c, title: result.titles[c.key] } : c) }));
+    } catch (titleError) {
+      setError(titleError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function approve() {
     setBusy(true);
     setError("");
@@ -33,6 +57,7 @@ export default function ChapterReview({ split, onApproved, onCancel }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not approve chapters");
+      try { sessionStorage.removeItem(`le:split:${split.id}`); } catch {}
       await onApproved(result);
     } catch (approveError) {
       setError(approveError.message);
@@ -53,13 +78,15 @@ export default function ChapterReview({ split, onApproved, onCancel }) {
         <section key={chapter.key} className={`mb-4 rounded-xl border bg-surface p-3 ${chapter.key ? "border-border" : "border-dashed border-amber-500"}`}>
           {chapter.key ? (
             <label className="block text-sm font-semibold">
-              {label(chapter.key)} title{chapter.playlistId ? " (existing playlist)" : ""}
+              {label(chapter.key)} title · {inChapter(chapter.key).length} videos{chapter.playlistId ? " (existing playlist)" : ""}
               <input
                 value={chapter.title}
                 disabled={Boolean(chapter.playlistId)}
                 onChange={(event) => setChapters(chapters.map((item) => item.key === chapter.key ? { ...item, title: event.target.value } : item))}
+                placeholder={`${label(chapter.key)} (admin preview only)`}
                 className={`${input} mt-1 font-normal`}
               />
+              {untitled.some((c) => c.key === chapter.key) && <span className="mt-1 block text-xs font-normal text-amber-500">No real title yet. Preview numbering is never published.</span>}
             </label>
           ) : <h3 className="font-bold">Extra / Unassigned videos</h3>}
           <ul className="mt-3 space-y-3">
@@ -87,9 +114,15 @@ export default function ChapterReview({ split, onApproved, onCancel }) {
         </section>
       ))}
 
+      {untitled.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-amber-500">
+          <p>Blocks publishing: {split.playlistTitle} is missing a title for {untitled.map((c) => `${label(c.key)} (${inChapter(c.key).length} videos)`).join(", ")}.</p>
+          <button type="button" disabled={busy} onClick={generateTitles} className="rounded-lg border border-border px-4 py-2 font-semibold">Generate Chapter Titles with AI</button>
+        </div>
+      )}
       {error && <p role="alert" className="mb-3 text-sm text-rose-500">{error}</p>}
       <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border bg-bg py-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
-        <button type="button" disabled={busy || (!assigned && !chapters.some((chapter) => chapter.playlistId))} onClick={approve} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50">
+        <button type="button" disabled={busy || untitled.length > 0 || (!assigned && !chapters.some((chapter) => chapter.playlistId))} onClick={approve} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50">
           {busy && <Spinner label="Approving" size={16} />}Approve chapters
         </button>
         <button type="button" disabled={busy} onClick={addChapter} className="rounded-lg border border-border px-4 py-2 font-semibold">Add chapter</button>

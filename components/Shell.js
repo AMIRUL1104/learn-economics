@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bookmark, Home, LayoutGrid, Menu, Moon, Newspaper, Search, Sun, UserRound, X } from "lucide-react";
+import { Bookmark, Home, LayoutGrid, Menu, Moon, Newspaper, Search, Sun, Tv, UserRound, X } from "lucide-react";
 import SearchBox from "./SearchBox";
 import { STUDENT_PREFERENCES_KEY, STUDENT_YEARS } from "@/lib/preferences";
 
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/subjects", icon: LayoutGrid, label: "Subjects" },
   { href: "/saved", icon: Bookmark, label: "Saved" },
   { href: "/feed", icon: Newspaper, label: "Feed" },
+  { href: "/channels", icon: Tv, label: "Channels" },
 ];
 
 export default function Shell({ children }) {
@@ -53,12 +54,6 @@ export default function Shell({ children }) {
       window.dispatchEvent(new Event("le:student-preferences"));
     } catch { setPreferenceError("Could not clear preferences from this browser."); }
   };
-  const profileButton = (wideLabel) => (
-    <button onClick={() => setProfileOpen(true)} title="Profile"
-      className={`flex items-center gap-4 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted hover:bg-surface ${wideLabel ? "" : "justify-center"}`}>
-      <UserRound size={20} />{wideLabel && "Profile"}
-    </button>
-  );
   return (
     <>
       <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-bg/90 px-3 backdrop-blur md:px-4">
@@ -67,7 +62,8 @@ export default function Shell({ children }) {
         <div className="mx-auto hidden w-full max-w-xl md:block"><SearchBox /></div>
         <div className="ml-auto flex items-center gap-1">
           <button onClick={() => setS(true)} aria-label="Search" className={`${ib} md:hidden`}><Search size={21} /></button>
-          <button onClick={theme} aria-label="Toggle theme" className={ib}>{dark ? <Sun size={20} /> : <Moon size={20} />}</button>
+          <button onClick={theme} aria-label="Toggle theme" className={`${ib} hidden md:grid`}>{dark ? <Sun size={20} /> : <Moon size={20} />}</button>
+          <button onClick={() => setProfileOpen(true)} aria-label="Profile" title="Profile" className={ib}><UserRound size={21} /></button>
         </div>
       </header>
       {s && (
@@ -82,7 +78,6 @@ export default function Shell({ children }) {
             <I size={21} />{wide && label}
           </Link>
         ))}
-        <div className="mt-auto">{profileButton(wide)}</div>
       </aside>
       <main className={`pb-28 pt-14 transition-all md:pb-10 ${wide ? "md:pl-60" : "md:pl-[72px]"}`}>
         <div className="mx-auto max-w-[1500px] px-4 py-5 md:px-6">{children}</div>
@@ -91,7 +86,6 @@ export default function Shell({ children }) {
         {NAV.map(({ href, icon: I, label }) => (
           <Link key={href} href={href} aria-label={label} className={`grid h-11 w-12 place-items-center rounded-full ${on(href) ? "bg-bg text-accent" : "text-muted"}`}><I size={22} /></Link>
         ))}
-        <button onClick={() => setProfileOpen(true)} aria-label="Profile" className="grid h-11 w-12 place-items-center rounded-full text-muted"><UserRound size={22} /></button>
       </nav>
       {profileOpen && (
         <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setProfileOpen(false); }}>
@@ -104,6 +98,9 @@ export default function Shell({ children }) {
               <h3 className="font-semibold">Profile features coming soon</h3>
               <p className="mt-1 text-sm text-muted">Student profile creation and account features are coming soon. Your localStorage preferences remain active for v1.</p>
             </section>
+            <button type="button" onClick={theme} className="flex w-full items-center justify-between rounded-xl border border-border bg-bg p-3 font-semibold md:hidden">
+              {dark ? "Switch to light mode" : "Switch to dark mode"}{dark ? <Sun size={20} /> : <Moon size={20} />}
+            </button>
             <h3 className="font-semibold">Student Preferences</h3>
             <label className="block space-y-1">
               <span className="text-sm font-semibold">Current Academic Year</span>

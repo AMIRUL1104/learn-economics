@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useSessionState } from "@/lib/session-state";
 import { MoreVertical, Plus, Search } from "lucide-react";
 import { thumb } from "@/lib/util";
 import AdminEntityForm from "./AdminEntityForm";
@@ -105,10 +107,16 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [splits, setSplits] = useState([]);
-  const [review, setReview] = useState(null);
+  const router = useRouter();
+  const [reviewId, setReviewId] = useSessionState("le:playlists:review", "");
   const [fallback, setFallback] = useState(null);
   const skipFirstLoad = useRef(filterQuery(initialFilters));
   const latest = useRef(0);
+  const review = splits.find((split) => split.id === reviewId) || null;
+  const setReview = (split) => {
+    if (split) setSplits((current) => [split, ...current.filter((s) => s.id !== split.id)]);
+    setReviewId(split?.id || "");
+  };
   const hasMore = items.length < total;
   const query = filterQuery(filters);
   const filtered = Object.keys(DEFAULT_FILTERS).some((key) => key !== "sort" && filters[key]);
@@ -173,7 +181,8 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
   }, [query]);
 
   const loadMore = () => { if (!loading && hasMore) fetchPage(query, items.length); };
-  const reload = () => fetchPage(query);
+  // Also refreshes the server-rendered sidebar counts.
+  const reload = () => { router.refresh(); return fetchPage(query); };
 
   async function save(values) {
     setBusy(true);
@@ -190,7 +199,8 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
       if (!response.ok) throw Object.assign(new Error(result.error || "Could not save playlist"), { href: result.duplicate?.href });
       const playlistId = formItem?.id || result.id;
       let importResult = null;
-      if (String(values.ytPlaylistUrl || "").trim()) {
+      // Only a playlist with no videos yet is imported; editing never re-pulls videos.
+      if (hold) {
         setMessage("Playlist saved. Checking videos for chapters...");
         const importResponse = await fetch("/api/admin/sync", {
           method: "POST",
@@ -234,6 +244,7 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
       setItems((current) => current.filter((item) => item.id !== id));
       setTotal((current) => Math.max(0, current - 1));
       setMessage("Deleted successfully.");
+      router.refresh();
       await loadSplits();
     } catch (error) {
       setMessage(error.message);

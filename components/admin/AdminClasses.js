@@ -6,6 +6,7 @@ import { Eye, MoreVertical, Plus, Search } from "lucide-react";
 import { ENT } from "@/lib/schema";
 import { fmtCount, thumb } from "@/lib/util";
 import AdminEntityForm from "./AdminEntityForm";
+import { MANUAL_SYNC_DISABLED, SYNC_PAUSED_NOTE } from "@/lib/flags.mjs";
 import Spinner from "./Spinner";
 
 const input = "w-full rounded-lg border border-border bg-surface px-3 py-2";
@@ -102,6 +103,7 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
       setFormItem(undefined);
       setMessage("Saved successfully.");
       await fetchClasses(playlistId);
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -117,6 +119,7 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
       setItems((current) => current.filter((item) => item.id !== id));
       setClassTotal((current) => Math.max(0, current - 1));
       setMessage("Deleted successfully.");
+      router.refresh();
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -243,7 +246,7 @@ export default function AdminClasses({ initialItems, initialTotal, initialPlayli
               </select>
             </div>
             {playlistId && <div className="flex flex-wrap gap-2">
-              {playlist?.ytPlaylistUrl && <button type="button" onClick={syncPlaylist} disabled={busy} className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-60">{busy ? <Spinner label="Syncing videos" size={16} /> : "Sync from YouTube"}</button>}
+              {playlist?.ytPlaylistUrl && <span className="inline-flex flex-col gap-1"><button type="button" onClick={syncPlaylist} disabled={busy || MANUAL_SYNC_DISABLED} title={SYNC_PAUSED_NOTE} className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-60">{busy ? <Spinner label="Syncing videos" size={16} /> : "Sync from YouTube (paused)"}</button><span className="text-xs text-muted">{SYNC_PAUSED_NOTE}</span></span>}
               {selectedClasses.length > 0 && <>
                 <button type="button" onClick={() => {
                   const source = options.find((item) => item.id === items.find((item) => item.id === selectedClasses[0])?.playlistId);

@@ -11,5 +11,6 @@ export const GET = adminRoute(async (request, { params }) => {
     return { ...item, _id: undefined, id: String(item._id) };
   }
   const rows = await items.find({ importId: params.id }, { projection: { videos: 0, description: 0 } }).sort({ title: 1 }).toArray();
-  return { items: rows.map(({ _id, ...row }) => ({ ...row, id: String(_id) })) };
+  const job = await (await db.col("channelImports")).findOne({ _id: db.oid(params.id) });
+  return { counts: job?.counts || {}, items: rows.map(({ _id, ...row }) => ({ ...row, id: String(_id) })) };
 });

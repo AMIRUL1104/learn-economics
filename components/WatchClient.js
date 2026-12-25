@@ -14,7 +14,7 @@ function useStore(key) {
 }
 const Btn = (p) => <a {...p} className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white" />;
 
-export default function WatchClient({ playlist, classes, cur, subject, teacher, notes = [] }) {
+export default function WatchClient({ playlist, classes, cur, subject, teacher, channel, notes = [] }) {
   const [tab, setTab] = useState("about");
   const [playing, setPlaying] = useState(false);
   const [noteFile, setNoteFile] = useState(null);
@@ -120,6 +120,7 @@ export default function WatchClient({ playlist, classes, cur, subject, teacher, 
         <p className="mt-1 text-sm text-muted">
           {subject && <span className="font-semibold" style={{ color: subject.color }}>{subject.name}</span>}
           {cur.views > 0 && <> · 👁 {fmtCount(cur.views)}</>}
+          {channel && <> · Channel: <a href={`/channels/${channel.id}`} className="font-semibold text-accent">{channel.name}</a></>}
           {teacher && <> · Teacher: {teacher.name}{teacher.subscribers > 0 && ` (${fmtCount(teacher.subscribers)} subscribers)`}{teacher.channelUrl && <a href={teacher.channelUrl} target="_blank" rel="noreferrer" className="ml-1 text-accent">(Channel ↗)</a>}</>}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">

@@ -4,7 +4,7 @@ import { adminEntity } from "@/lib/admin-data";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminChannelsPage({ searchParams }) {
+export default async function AdminChannelsPage() {
   const [channels, subjects] = await Promise.all([adminChannels(), adminEntity("subjects")]);
-  return <ChannelsManager channels={channels} subjects={subjects} initialChannel={searchParams?.channel || ""} />;
+  return <ChannelsManager channels={channels} subjects={subjects} />;
 }
