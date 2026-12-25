@@ -3,10 +3,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ClassCard, Empty, Grid, PlaylistCard, SubjectCard, withDistinctSubjectIcons } from "@/components/Cards";
 import Row from "@/components/Row";
+import { CardSkeletons, HOME_SECTIONS, PageSkeleton } from "@/components/Skeleton";
 import { STUDENT_PREFERENCES_KEY, STUDENT_YEARS } from "@/lib/preferences";
 
 export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
-  const [year, setYear] = useState("All");
+  // null until the saved preference is read, so unfiltered content is never painted first.
+  const [year, setYear] = useState(null);
   const [subjectLimit, setSubjectLimit] = useState(25);
   const [playlistLimit, setPlaylistLimit] = useState(25);
   const [feed, setFeed] = useState(classes);
@@ -34,6 +36,7 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
 
   useEffect(() => {
     let ignore = false;
+    if (year === null) return undefined;
     if (year === "All") {
       setFeed(classes);
       setFeedTotal(classTotal);
@@ -41,6 +44,8 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
       setFeedError("");
       return () => { ignore = true; };
     }
+    setFeed([]);
+    setFeedTotal(0);
     setFeedLoading(true);
     setFeedError("");
     fetch(`/api/feed?offset=0&limit=24&year=${encodeURIComponent(year)}`)
@@ -75,6 +80,8 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
       setFeedLoading(false);
     }
   }
+
+  if (year === null) return <PageSkeleton sections={HOME_SECTIONS} />;
 
   const matchingSubjects = year === "All"
     ? subjects
@@ -134,11 +141,11 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
           <Link href="/playlists" className="text-sm font-semibold text-accent hover:underline">See All</Link>
         </div>
         {orderedPlaylists.length
-          ? <><Row>{orderedPlaylists.slice(0, playlistLimit).map((p, index) => <div key={p.id} className="w-[78vw] max-w-80 shrink-0 snap-start sm:w-72"><PlaylistCard p={p} priority={index === 0} /></div>)}</Row><div className="mt-5 text-center">{orderedPlaylists.length > playlistLimit ? <><p className="mb-2 text-sm text-muted">Showing {playlistLimit} of {orderedPlaylists.length} playlists</p><button onClick={() => loadBatch(setPlaylistLimit, playlistLimit, orderedPlaylists.length, "playlists")} disabled={!!loadingMore} className="rounded-lg border border-border bg-surface px-5 py-2 font-semibold disabled:opacity-60">{loadingMore === "playlists" ? "Loading..." : "Load More"}</button></> : <p className="text-sm font-semibold text-muted">All playlists loaded</p>}</div></>
+          ? <><Row>{orderedPlaylists.slice(0, playlistLimit).map((p, index) => <div key={p.id} className="w-[60vw] max-w-64 shrink-0 snap-start sm:w-60"><PlaylistCard p={p} priority={index === 0} /></div>)}</Row><div className="mt-5 text-center">{orderedPlaylists.length > playlistLimit ? <><p className="mb-2 text-sm text-muted">Showing {playlistLimit} of {orderedPlaylists.length} playlists</p><button onClick={() => loadBatch(setPlaylistLimit, playlistLimit, orderedPlaylists.length, "playlists")} disabled={!!loadingMore} className="rounded-lg border border-border bg-surface px-5 py-2 font-semibold disabled:opacity-60">{loadingMore === "playlists" ? "Loading..." : "Load More"}</button></> : <p className="text-sm font-semibold text-muted">All playlists loaded</p>}</div></>
           : <Empty>No playlists available yet.</Empty>}
       </section>
       <section>
-        <h2 className="mb-4 text-xl font-bold">Latest Classes</h2>
+        <h2 className="mb-4 text-xl font-bold">Classes For You</h2>
         {feedError && <p role="alert" className="mb-3 text-sm text-rose-500">{feedError}</p>}
         {feed.length ? (
           <>
@@ -150,7 +157,7 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
                 : <p className="text-sm font-semibold text-muted">All videos loaded</p>}
             </div>
           </>
-        ) : <Empty>{feedLoading ? "Loading videos..." : "No classes available yet."}</Empty>}
+        ) : feedLoading ? <CardSkeletons /> : <Empty>No classes available yet.</Empty>}
       </section>
     </div>
   );
