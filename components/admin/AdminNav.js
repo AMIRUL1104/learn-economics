@@ -12,7 +12,6 @@ const links = [
   ["/admin/channels", "Channels", Tv, null],
   ["/admin/subjects", "Subjects", GraduationCap, "subjects"],
   ["/admin/classes", "Classes", BookOpen, "classes"],
-  ["/admin/discovery", "AI Discovery", Sparkles, "pendingDiscovery"],
   ["/admin/notes", "Note Review", ClipboardCheck, "pendingNotes"],
   ["/admin/guide", "Admin Guide", CircleHelp, null],
 ];

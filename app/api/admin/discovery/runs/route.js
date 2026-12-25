@@ -1,3 +1,4 @@
+import { DISCOVERY_ENABLED, DISCOVERY_DISABLED_MESSAGE } from "@/lib/features.mjs";
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { createDiscoveryRun, executeDiscoveryRun, getDiscoveryRun, listDiscoveryRuns } from "@/lib/discovery";
@@ -16,6 +17,7 @@ export async function GET() {
 
 export async function POST() {
   if (!isAdmin()) return unauthorized();
+  if (!DISCOVERY_ENABLED) return NextResponse.json({ error: DISCOVERY_DISABLED_MESSAGE }, { status: 410 });
   let run;
   try {
     run = await createDiscoveryRun("manual");

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DISCOVERY_ENABLED } from "@/lib/features.mjs";
 import { createDiscoveryRun, executeDiscoveryRun } from "@/lib/discovery";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ export async function GET(request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!DISCOVERY_ENABLED) return NextResponse.json({ skipped: true, reason: "AI Discovery is disabled." });
   try {
     const run = await createDiscoveryRun("cron");
     if (run.skipped) return NextResponse.json({ skipped: true, reason: run.reason });

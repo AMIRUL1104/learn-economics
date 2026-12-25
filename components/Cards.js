@@ -8,6 +8,8 @@ export function Empty({ children }) {
 export function Grid({ children, kind = "subjects" }) {
   const classes = kind === "classes" || kind === "playlists"
     ? "grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3 lg:grid-cols-4"
+    : kind === "home-subjects"
+      ? "grid grid-cols-2 gap-3 md:grid-cols-4"
     : kind === "channels"
       ? "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4"
       : "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5";
@@ -23,19 +25,20 @@ export function withDistinctSubjectIcons(subjects) {
     return { ...s, icon };
   });
 }
-export function SubjectCard({ s, n, index = 0, priority = false }) {
+export function SubjectCard({ s, n, index = 0, priority = false, compact = false }) {
   const icon = s.icon || SUBJECT_ICONS[index % SUBJECT_ICONS.length];
   return (
     <Link href={`/subject/${s.slug}`} className="group relative block h-full min-w-0 overflow-hidden rounded-2xl border border-border bg-surface transition hover:border-accent hover:shadow-lg">
       {s.imageUrl ? (
         <div className="relative aspect-video w-full">
           <img src={s.imageUrl} alt={s.name} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" className="h-full w-full object-cover" />
+          {n === 0 && <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-1 text-xs font-semibold text-white">Coming Soon</span>}
         </div>
       ) : (
-        <div className="relative flex aspect-video w-full flex-col justify-between gap-3 p-3 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.35)] md:p-5"
+        <div className={`relative flex aspect-video w-full flex-col justify-between text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.35)] md:p-5 ${compact ? "gap-1 p-1.5" : "gap-3 p-3"}`}
           style={{ background: `linear-gradient(135deg, ${s.color || "#4c5bff"}, ${s.color || "#4c5bff"}aa)` }}>
-          <span className="text-3xl">{icon}</span>
-          <h3 className="pr-1 text-lg font-bold leading-tight">{s.name}</h3>
+          <span className={compact ? "text-lg leading-none md:text-3xl md:leading-normal" : "text-3xl"}>{icon}</span>
+          <h3 className={`pr-1 font-bold leading-tight ${compact ? "line-clamp-2 break-words text-sm md:text-lg" : "text-lg"}`}>{s.name}</h3>
           {n === 0 && <span className="absolute right-3 top-3 rounded-full bg-black/20 px-2 py-1 text-xs font-semibold">Coming Soon</span>}
         </div>
       )}

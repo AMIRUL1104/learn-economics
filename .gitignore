@@ -4,3 +4,7 @@ node_modules
 subject-seed-report.json
 playlist-backfill-report.json
 channel-seed-report.json
+
+# subject audit output
+subject-audit-*.json
+subject-overrides*.json

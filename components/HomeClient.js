@@ -6,10 +6,9 @@ import Row from "@/components/Row";
 import { CardSkeletons, HOME_SECTIONS, PageSkeleton } from "@/components/Skeleton";
 import { STUDENT_PREFERENCES_KEY, STUDENT_YEARS } from "@/lib/preferences";
 
-export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
+export function HomeClient({ homeSubjects, subjectYears, playlists, classes, classTotal = 0 }) {
   // null until the saved preference is read, so unfiltered content is never painted first.
   const [year, setYear] = useState(null);
-  const [subjectLimit, setSubjectLimit] = useState(25);
   const [playlistLimit, setPlaylistLimit] = useState(25);
   const [feed, setFeed] = useState(classes);
   const [feedTotal, setFeedTotal] = useState(classTotal);
@@ -83,20 +82,15 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
 
   if (year === null) return <PageSkeleton sections={HOME_SECTIONS} />;
 
-  const matchingSubjects = year === "All"
-    ? subjects
-    : subjects.filter((s) => !s.academicYear || s.academicYear === "All" || s.academicYear === year);
-  const visibleSubjects = matchingSubjects.length ? matchingSubjects : subjects;
-  const subjectIds = new Set(visibleSubjects.map((s) => s.id));
+  // Playlists still follow every subject of the year, not only the few shown above them.
+  const matching = year === "All"
+    ? subjectYears
+    : subjectYears.filter((s) => !s.academicYear || s.academicYear === "All" || s.academicYear === year);
+  const subjectIds = new Set((matching.length ? matching : subjectYears).map((s) => s.id));
   const visiblePlaylists = playlists.filter((p) => subjectIds.has(p.subjectId));
-  const orderedSubjects = year === "All" ? visibleSubjects : [...visibleSubjects].sort((a, b) => Number(b.academicYear === year) - Number(a.academicYear === year));
   const orderedPlaylists = year === "All" ? visiblePlaylists : [...visiblePlaylists].sort((a, b) =>
     Number(b.subject?.academicYear === year) - Number(a.subject?.academicYear === year));
-  const cardSubjects = withDistinctSubjectIcons(orderedSubjects);
-  const playlistCounts = new Map();
-  for (const playlist of playlists) {
-    playlistCounts.set(playlist.subjectId, (playlistCounts.get(playlist.subjectId) || 0) + 1);
-  }
+  const cardSubjects = withDistinctSubjectIcons(homeSubjects.byYear[year].map((id) => homeSubjects.cards[id]));
 
   return (
     <div className="space-y-10">
@@ -105,35 +99,13 @@ export function HomeClient({ subjects, playlists, classes, classTotal = 0 }) {
           <h1 className="text-xl font-bold">Subjects</h1>
           <Link href="/subjects" className="text-sm font-semibold text-accent hover:underline">See All</Link>
         </div>
-        {orderedSubjects.length ? (
-          <>
-            <Grid kind="subjects">
-              {cardSubjects.slice(0, subjectLimit).map((subject, index) => (
-                <SubjectCard
-                  key={subject.id}
-                  s={subject}
-                  index={index}
-                  n={playlistCounts.get(subject.id) || 0}
-                  priority={index === 0}
-                />
-              ))}
-            </Grid>
-            <div className="mt-5 text-center">
-              {cardSubjects.length > subjectLimit ? (
-                <>
-                  <p className="mb-2 text-sm text-muted">Showing {subjectLimit} of {cardSubjects.length} subjects</p>
-                  <button
-                    onClick={() => loadBatch(setSubjectLimit, subjectLimit, cardSubjects.length, "subjects")}
-                    disabled={!!loadingMore}
-                    className="rounded-lg border border-border bg-surface px-5 py-2 font-semibold disabled:opacity-60"
-                  >
-                    {loadingMore === "subjects" ? "Loading..." : "Load More"}
-                  </button>
-                </>
-              ) : <p className="text-sm font-semibold text-muted">All subjects loaded</p>}
-            </div>
-          </>
-        ) : <Empty>No subjects yet. Check back soon.</Empty>}
+        {cardSubjects.length ? (
+          <Grid kind="home-subjects">
+            {cardSubjects.map((subject, index) => (
+              <SubjectCard key={subject.id} s={subject} index={index} n={subject.videos} priority={index === 0} compact />
+            ))}
+          </Grid>
+        ) : <Empty>No subjects with classes yet. Check back soon.</Empty>}
       </section>
       <section>
         <div className="mb-4 flex items-center justify-between gap-3">

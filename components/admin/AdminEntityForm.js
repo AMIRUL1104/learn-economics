@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ENT } from "@/lib/schema";
+import ImageDrop from "./ImageDrop";
 import Spinner from "./Spinner";
 
 const input = "w-full rounded-lg border border-border bg-surface px-3 py-2";
@@ -76,6 +77,7 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
     setBusy(true);
     setError("");
     setErrorHref("");
+    let uploadedImage = "";
     try {
       const prepared = { ...values };
       for (const field of fields) {
@@ -84,9 +86,11 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
         if (entity === "subjects" && field.k === "imageUrl") await validate16x9(selectedFiles[0]);
         const urls = await upload(selectedFiles, entity === "subjects" && field.k === "imageUrl" ? "subject" : undefined);
         prepared[field.k] = field.t === "files" ? urls : urls[0];
+        if (entity === "subjects" && field.k === "imageUrl") uploadedImage = urls[0];
       }
       await onSave(prepared);
     } catch (submitError) {
+      if (uploadedImage) await fetch("/api/upload-url", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: uploadedImage }) }).catch(() => {});
       setError(submitError.message);
       setErrorHref(submitError.href || "");
     } finally {
@@ -115,6 +119,13 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
             <option value="">— Select —</option>
             {(options || []).map((option) => <option key={option.id} value={option.id}>{option[ENT[field.ref].title]}</option>)}
           </select>;
+        } else if (entity === "subjects" && field.k === "imageUrl") {
+          // A div, not a label: a label would forward clicks on "Remove Image" to the file input.
+          return <div key={field.k} className="space-y-1"><span className="text-sm font-semibold">{field.l}</span>
+            <ImageDrop url={value} file={files[field.k]?.[0]} accept={field.accept} validate={validate16x9}
+              onFile={(file) => setFiles((current) => ({ ...current, [field.k]: [file] }))}
+              onRemove={() => { setFiles((current) => ({ ...current, [field.k]: [] })); setValue(field, ""); }} />
+          </div>;
         } else if (field.t === "file" || field.t === "files") {
           control = <input type="file" accept={field.accept} multiple={field.t === "files"} onChange={(event) => setFiles((current) => ({ ...current, [field.k]: [...event.target.files] }))} className={input} />;
         } else {

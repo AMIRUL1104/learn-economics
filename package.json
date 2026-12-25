@@ -8,6 +8,7 @@
     "test": "node --test",
     "seed:channels": "node scripts/seed-channels.mjs",
     "seed:subjects": "node scripts/seed-subjects.mjs",
+    "audit:subjects": "node scripts/audit-subjects.mjs",
     "backfill:playlists": "node scripts/backfill-playlists.mjs"
   },
   "dependencies": {

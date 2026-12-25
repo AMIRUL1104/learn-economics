@@ -40,7 +40,7 @@ export default function AdminEntityManager({ entity, initialItems, lookups = {} 
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not save item");
       setFormItem(undefined);
-      setMessage("Saved successfully.");
+      setMessage(result.warning || "Saved successfully.");
       await reload();
       router.refresh();
     } finally {
@@ -57,7 +57,7 @@ export default function AdminEntityManager({ entity, initialItems, lookups = {} 
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not delete item");
       setItems((current) => current.filter((item) => item.id !== id));
-      setMessage("Deleted successfully.");
+      setMessage(result.warning || "Deleted successfully.");
       router.refresh();
     } catch (error) {
       setMessage(error.message);

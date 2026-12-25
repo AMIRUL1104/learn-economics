@@ -13,9 +13,8 @@ const stats = [
 export default async function AdminOverviewPage() {
   const [counts, overview] = await Promise.all([adminCounts(), adminOverviewStats()]);
   const extras = [
-    ["/admin/discovery", "Discovery pending", overview.discovery.pending],
-    ["/admin/discovery", "Discovery approved", overview.discovery.approved],
-    ["/admin/playlists", "Chapter reviews waiting", overview.chapterReviews],
+    ["/admin/channels", "Total channels", overview.totalChannels],
+    ["/admin/channels", "Channel-imported videos", overview.channelVideos],
     ["/admin/subjects", "Subjects without thumbnail", overview.missingThumbnails.length],
   ];
   return (
@@ -30,7 +29,7 @@ export default async function AdminOverviewPage() {
           </article>
         ))}
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
         {extras.map(([href, label, value]) => (
           <Link key={label} href={href} className="rounded-xl border border-border bg-surface p-4 hover:border-accent">
             <p className="text-sm text-muted">{label}</p>

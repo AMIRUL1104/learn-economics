@@ -1,26 +1,12 @@
-import AdminDiscovery from "@/components/admin/AdminDiscovery";
-import { adminEntity } from "@/lib/admin-data";
-import { getDiscoverySettings, listDiscoveryRuns, listStaging } from "@/lib/discovery";
+import Link from "next/link";
+import { DISCOVERY_DISABLED_MESSAGE } from "@/lib/features.mjs";
 
-export default async function AdminDiscoveryPage() {
-  const [settings, initialQueue, runs, subjects, teachers] = await Promise.all([
-    getDiscoverySettings(),
-    listStaging({ status: "pending" }),
-    listDiscoveryRuns(5),
-    adminEntity("subjects"),
-    adminEntity("teachers"),
-  ]);
+export default function AdminDiscoveryPage() {
   return (
-    <AdminDiscovery
-      initialSettings={settings}
-      initialQueue={initialQueue}
-      initialRuns={runs}
-      subjects={subjects}
-      teachers={teachers}
-      providers={{
-        gemini: Boolean(process.env.GEMINI_API_KEY),
-        openRouter: Boolean(process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_FREE_MODELS),
-      }}
-    />
+    <section className="rounded-xl border border-border bg-surface p-6">
+      <h1 className="text-2xl font-bold">AI Discovery is off</h1>
+      <p className="mt-2 text-sm text-muted">{DISCOVERY_DISABLED_MESSAGE} Previously staged items are kept in the database.</p>
+      <Link href="/admin/channels" className="mt-4 inline-block font-semibold text-accent">Go to Channels →</Link>
+    </section>
   );
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterChannelPlaylists, interleaveFeed, paginate, sourceKey, visibleChannels } from "../lib/public-browse.mjs";
+import { filterByYearSubject, groupSubjects, interleaveFeed, paginate, sourceKey, visibleChannels } from "../lib/public-browse.mjs";
 
 test("210 channels page at 28, limit is capped at 30", () => {
   const rows = Array.from({ length: 210 }, (_, i) => i);
@@ -15,11 +15,17 @@ test("channels without published videos are excluded", () => {
   assert.deepEqual(out, [{ id: "a", playlists: 1 }]);
 });
 
-test("year and chapter filters", () => {
-  const p = (title, academicYear) => ({ title, subject: { academicYear } });
-  const rows = [p("Demand", "Masters"), p("Supply", "Honours 1st Year"), p("Basics", "All")];
-  assert.deepEqual(filterChannelPlaylists(rows, { year: "Masters" }).chapters, ["Basics", "Demand"]);
-  assert.equal(filterChannelPlaylists(rows, { year: "Masters", chapter: "Supply" }).chapter, "");
+test("year and subject filters", () => {
+  const subjects = [{ id: "m", name: "Micro", academicYear: "Masters" }, { id: "h", name: "Macro", academicYear: "Honours 1st Year" }];
+  const rows = subjects.map((s) => ({ subjectId: s.id, subject: s }));
+  assert.deepEqual(filterByYearSubject(rows, subjects, { year: "Masters" }).options.map((o) => o.id), ["m"]);
+  assert.equal(filterByYearSubject(rows, subjects, { year: "Masters", subject: "h" }).subject, "");
+  assert.equal(filterByYearSubject(rows, subjects).options.length, 2);
+});
+
+test("subjects group by year with Coming Soon last", () => {
+  const out = groupSubjects([{ id: 1, academicYear: "Masters", playlistCount: 0 }, { id: 2, academicYear: "Masters", playlistCount: 2 }, { id: 3, academicYear: "Honours 1st Year" }]);
+  assert.deepEqual(out.map((g) => [g.year, g.subjects.map((s) => s.id)]), [["Honours 1st Year", [3]], ["Masters", [2, 1]]]);
 });
 
 test("feed never repeats a source back to back while others remain", () => {

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ClassCard, Grid, PlaylistCard, SubjectCard, withDistinctSubjectIcons } from "./Cards";
 import Spinner from "./Spinner";
 
-export default function PaginatedGrid({ items, kind, batchSize = 25 }) {
+export default function PaginatedGrid({ items, kind, batchSize = 28 }) {
   const [limit, setLimit] = useState(batchSize);
   const [loading, setLoading] = useState(false);
   const shown = items.slice(0, limit);

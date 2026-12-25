@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { subjectBySlug, subjectClassesPage, subjectPlaylistContext } from "@/lib/data";
 import { Empty } from "@/components/Cards";
@@ -42,6 +43,7 @@ export default async function SubjectPage({ params, searchParams }) {
 
   return (
     <div>
+      <Link href="/subjects" className="mb-3 inline-flex rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold hover:border-accent">← Back to Subjects</Link>
       <div className="mb-4 rounded-2xl p-4 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.35)] md:mb-6 md:p-6" style={{ background: `linear-gradient(135deg, ${subject.color}, ${subject.color}99)` }}>
         <h1 className="text-2xl font-bold md:text-3xl">{subject.icon} {subject.name}</h1>
         {subject.description && <p className="mt-2 max-w-2xl whitespace-pre-line">{subject.description}</p>}

@@ -4,6 +4,7 @@ import { col, oid } from "@/lib/db";
 import { has, prepare } from "@/lib/schema";
 import { invalidatePublicData } from "@/lib/cache";
 import { updatePlaylist } from "@/lib/playlist-dedup.mjs";
+import { removeUnusedAsset } from "@/lib/asset-store";
 const err = (m, s = 400) => NextResponse.json({ error: m }, { status: s });
 
 export async function PUT(req, { params }) {
@@ -22,10 +23,13 @@ export async function PUT(req, { params }) {
         doc.profileStatus = remaining.length ? "placeholder" : "complete";
       }
     }
+    const previous = params.entity === "subjects" ? (await c.findOne({ _id }))?.imageUrl : "";
     if (params.entity === "playlists") await updatePlaylist(c, _id, doc);
     else await c.updateOne({ _id }, { $set: doc });
     invalidatePublicData();
-    return NextResponse.json({ ok: true });
+    // Only after the DB write succeeded, so a failed save never loses the current image.
+    const warning = previous && previous !== doc.imageUrl ? await removeUnusedAsset(previous) : "";
+    return NextResponse.json({ ok: true, warning });
   } catch (e) { return e.duplicate ? NextResponse.json({ error: e.message, duplicate: e.duplicate }, { status: 409 }) : err(e.message); }
 }
 export async function DELETE(_, { params }) {
@@ -40,7 +44,9 @@ export async function DELETE(_, { params }) {
   }
   if (params.entity === "playlists") await (await col("classes")).deleteMany({ playlistId: id });
   if (params.entity === "playlists") await (await col("chapterSplits")).deleteMany({ playlistId: id });
+  const image = params.entity === "subjects" ? (await (await col("subjects")).findOne({ _id }))?.imageUrl : "";
   await (await col(params.entity)).deleteOne({ _id });
   invalidatePublicData();
-  return NextResponse.json({ ok: true });
+  const warning = image ? await removeUnusedAsset(image) : "";
+  return NextResponse.json({ ok: true, warning });
 }

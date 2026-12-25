@@ -1,3 +1,4 @@
+import { DISCOVERY_ENABLED, DISCOVERY_DISABLED_MESSAGE } from "@/lib/features.mjs";
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { getDiscoverySettings, saveDiscoverySettings } from "@/lib/discovery";
@@ -21,6 +22,7 @@ export async function GET() {
 
 export async function PUT(request) {
   if (!isAdmin()) return unauthorized();
+  if (!DISCOVERY_ENABLED) return NextResponse.json({ error: DISCOVERY_DISABLED_MESSAGE }, { status: 410 });
   try {
     const settings = await saveDiscoverySettings(await request.json());
     return NextResponse.json({ settings });
