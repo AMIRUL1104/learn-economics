@@ -33,13 +33,16 @@ export default function TagFields({ subjects, value, onChange, label = "Subject"
           </select>
         </div>
       )}
-      <div role="group" aria-label={`Academic years for ${label}`} className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {YEARS.map((year) => (
-          <label key={year} className="flex items-center gap-1.5">
-            <input type="checkbox" checked={years.includes(year)} onChange={() => emit({ years: years.includes(year) ? years.filter((y) => y !== year) : YEARS.filter((y) => y === year || years.includes(y)) })} />
-            {year}
-          </label>
-        ))}
+      <div role="group" aria-label={`Academic years for ${label}`} className="flex flex-wrap gap-2">
+        {YEARS.map((year) => {
+          const on = years.includes(year);
+          return (
+            <button key={year} type="button" aria-pressed={on} onClick={() => emit({ years: on ? years.filter((y) => y !== year) : YEARS.filter((y) => y === year || years.includes(y)) })}
+              className={`min-h-11 rounded-full border px-3 text-xs font-semibold ${on ? "border-accent bg-accent text-white" : "border-border bg-bg"}`}>
+              {on && <span aria-hidden="true">✓ </span>}{year}
+            </button>
+          );
+        })}
       </div>
       {!years.length && <p className="text-xs text-muted">No year ticked: follows the subject’s year.</p>}
     </div>

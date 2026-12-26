@@ -2,15 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import ImportStatus from "./ImportStatus";
-import TagFields from "./TagFields";
-import { formatDateTime } from "@/lib/channel-ui.mjs";
-import { isProvisionalTitle, liveDuplicates, needsTitle, publishBlockers, uniqueFlags } from "@/lib/review-rules.mjs";
+import { CircleAlert, Search, X, Youtube } from "lucide-react";
+import AnalyzeDialog from "./channels/AnalyzeDialog";
+import ActivityRail from "./channels/ActivityRail";
+import ImportProgress from "./channels/ImportProgress";
+import PlaylistDetail from "./channels/PlaylistDetail";
+import PlaylistRow from "./channels/PlaylistRow";
+import PublishDialog from "./channels/PublishDialog";
+import StatTiles from "./channels/StatTiles";
+import { applyPatch, formatDateTime, nextWork, summarizeItems } from "@/lib/channel-ui.mjs";
 import { setQuery, useSessionState } from "@/lib/session-state";
 
-const input = "w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm";
-const button = "rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50";
-const STATUSES = ["pending_fetch", "staged", "queued", "grouping", "review", "publishing", "published", "waiting", "failed", "review_later", "dismissed"];
+const input = "w-full min-w-0 min-h-11 rounded-lg border border-border bg-surface px-3 py-2 text-sm";
+const button = "inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50";
+const STATUSES = ["pending_fetch", "fetching", "staged", "queued", "grouping", "review", "publishing", "published", "waiting", "failed", "review_later", "dismissed"];
 const label = (status) => status === "pending_fetch" ? "fetching" : status === "review_later" ? "Review Later" : status;
 
 async function api(url, method = "GET", body) {
@@ -124,12 +129,53 @@ export default function ChannelImport({ channel, subjects, onBack }) {
   async function act(task) {
     try { await task(); await sync(); } catch (error) { setMessage(error.message); }
   }
-  const patch = (body) => act(async () => { await api(`/api/admin/channel-items/${detail.id}`, "PATCH", body); await open(detail.id); });
+  // Saves run one at a time; the server copy is reloaded after the last one.
+  const saves = useRef(Promise.resolve());
+  const pending = useRef(0);
+  function patch(body) {
+    const id = detail.id;
+    pending.current++;
+    setDetail((current) => (current?.id === id ? applyPatch(current, body) : current));
+    saves.current = saves.current.then(async () => {
+      let failed = "";
+      try { await api(`/api/admin/channel-items/${id}`, "PATCH", body); } catch (error) { failed = error.message; }
+      if (--pending.current && !failed) return;
+      try {
+        if (requested.current === id) await open(id);
+        await sync();
+      } catch (error) { failed ||= error.message; }
+      if (failed) setMessage(failed);
+    });
+    return saves.current;
+  }
+
+  const [analysis, setAnalysis] = useState(null); // { ids, open, stopping }
+  const [showActivity, setShowActivity] = useState(false);
+  useEffect(() => {
+    let saved = null;
+    try { saved = localStorage.getItem("le:activity"); } catch {}
+    setShowActivity(saved ? saved === "1" : window.innerWidth >= 1280);
+  }, []);
+  function toggleActivity(show) {
+    setShowActivity(show);
+    try { localStorage.setItem("le:activity", show ? "1" : "0"); } catch {}
+    if (show) setTimeout(() => document.getElementById("activity-panel")?.scrollIntoView({ block: "nearest" }), 0);
+  }
+  // A step request can take a while, so poll to show which playlist is being processed.
+  useEffect(() => {
+    if (!running || !analysis?.open) return undefined;
+    const timer = setInterval(() => load(jobId).catch(() => {}), 2500);
+    return () => clearInterval(timer);
+  }, [running, analysis?.open, jobId]);
 
   async function analyze(ids = selected) {
+    await saves.current;
     const edited = items.filter((item) => ids.includes(item.id) && item.chapters?.length).length;
     if (edited && !window.confirm(`Re-analyze will replace the chapters and tags of ${edited} playlist(s). Continue?`)) return;
-    await act(async () => { const { queued } = await api("/api/admin/channel-items/analyze", "POST", { ids }); record(`Analyze: ${queued} of ${ids.length} selected queued.`); close(); });
+    let started = false;
+    await act(async () => { const { queued } = await api("/api/admin/channel-items/analyze", "POST", { ids }); record(`Analyze: ${queued} of ${ids.length} selected queued.`); close(); started = true; });
+    const batch = ids.filter((id) => items.some((item) => item.id === id && editable(item)));
+    if (started && batch.length) setAnalysis({ ids: batch, open: true });
     await run();
     router.refresh();
   }
@@ -171,29 +217,49 @@ export default function ChannelImport({ channel, subjects, onBack }) {
     return text && <button type="button" className={button} disabled={running} onClick={onClick}>{text}</button>;
   }
 
-  async function publish() {
-    if (!window.confirm(`Publish ${selected.length} selected playlist(s) to the live site?`)) return;
+  const [pub, setPub] = useState(null);
+  const stopPublishing = useRef(false);
+  const mark = (id, changes) => setPub((current) => current && { ...current, rows: current.rows.map((row) => (row.id === id ? { ...row, ...changes } : row)) });
+
+  // One request per playlist, so each row reports its own result.
+  async function publishQueue(rows) {
+    stopPublishing.current = false;
     setRunning(true);
-    close();
+    setPub((current) => ({ ...current, stopping: false, running: true }));
+    await saves.current;
     const errors = [];
-    const reasons = [];
     let done = 0;
-    for (const id of selected) {
+    for (const { id, title } of rows) {
+      if (stopPublishing.current || !alive.current) break;
+      mark(id, { state: "processing", error: "" });
+      let error = "", reasons = [];
       try {
         const [result] = (await api("/api/admin/channel-items/publish", "POST", { ids: [id] })).results;
-        if (result.error) {
-          errors.push(`${items.find((item) => item.id === id)?.title}: ${result.error}`);
-          reasons.push(...(result.blockers?.length ? result.blockers : [{ code: "error", fix: "open", message: errors.at(-1) }]).map((b) => ({ ...b, id })));
-        } else done++;
-      } catch (error) { errors.push(error.message); }
+        error = result.error || "";
+        if (error) reasons = result.blockers?.length ? result.blockers : [{ code: "error", fix: "open", message: `${title}: ${error}` }];
+      } catch (requestError) { error = requestError.message; }
+      if (error) errors.push(`${title}: ${error}`); else done++;
+      setBlocked((current) => [...current.filter((entry) => entry.id !== id), ...reasons.map((reason) => ({ ...reason, id }))]);
+      mark(id, { state: error ? "failed" : "published", error });
     }
     setRunning(false);
-    setSelected([]);
-    setBlocked(reasons);
-    await sync();
+    setPub((current) => current && { ...current, running: false });
     const text = `Published ${done}.${errors.length ? ` Not published: ${errors.join(" | ")}` : ""}`;
     setMessage(text);
     record(text);
+    try { await sync(); } catch (error) { setMessage(error.message); }
+  }
+
+  function publish() {
+    if (!window.confirm(`Publish ${selected.length} selected playlist(s) to the live site?`)) return;
+    const rows = selected.map((id) => {
+      const item = items.find((entry) => entry.id === id);
+      return { id, title: item?.title || id, videos: item?.stats?.total ?? "—", state: "queued", error: "" };
+    });
+    close();
+    setSelected([]);
+    setPub({ rows, running: true });
+    publishQueue(rows);
   }
 
   const visible = items.filter((item) => (filter ? item.status === filter : !["review_later", "dismissed"].includes(item.status))
@@ -204,143 +270,100 @@ export default function ChannelImport({ channel, subjects, onBack }) {
     setSelected([]);
     close();
   }
-  const subjectName = (id) => subjects.find((subject) => subject.id === id)?.name;
   const editable = (item) => ["staged", "review", "failed", "waiting"].includes(item.status);
   const skipTargets = (selected.length ? items.filter((item) => selected.includes(item.id)) : visible)
     .filter((item) => editable(item) && item.stats?.overlaps).map((item) => item.id);
   const itemError = (item) => item.subjectId && item.error?.startsWith("Confirm the subject") ? "" : item.error;
 
-  const videoRow = (video) => (
-    <li key={video.ytId} className="text-sm">
-      <p className="break-words">{video.title}</p>
-      <p className="flex flex-wrap gap-2 text-xs">
-        {uniqueFlags(video.flags).map((flag) => <a key={flag.type} href={flag.href} target="_blank" rel="noreferrer" className="chip">{flag.label}</a>)}
-        {video.foreign && <span className="chip">Other channel: {video.ownerTitle}</span>}
-      </p>
-      <div className="mt-1 flex flex-col gap-2 sm:flex-row">
-        <select aria-label={`Action for ${video.title}`} value={video.action} onChange={(event) => patch({ videos: { [video.ytId]: { action: event.target.value } } })} className={`${input} sm:w-44`}>
-          <option value="include">Include</option>
-          {video.flags.some((flag) => flag.type === "live") && <option value="reuse">Reuse notes</option>}
-          <option value="skip">Skip</option>
-        </select>
-        {detail.chapters.length > 0 && (
-          <select aria-label={`Chapter for ${video.title}`} value={video.chapter} onChange={(event) => patch({ videos: { [video.ytId]: { chapter: event.target.value } } })} className={`${input} sm:w-64`}>
-            <option value="">Extra / Unassigned</option>
-            {detail.chapters.map((chapter, index) => <option key={chapter.key} value={chapter.key}>Chapter {index + 1}: {needsTitle(chapter, detail.title) ? "(no real title)" : chapter.title}</option>)}
-          </select>
-        )}
-      </div>
-    </li>
-  );
-
-  function renderGroup(chapter, index) {
-    const videos = detail.videos.filter((v) => (chapter ? v.chapter === chapter.key : !detail.chapters.some((c) => c.key === v.chapter)));
-    if (!chapter && !videos.length) return null;
-    const draftKey = chapter && `${detail.id}:${chapter.key}`;
-    const saved = chapter && (isProvisionalTitle(chapter.title) && needsTitle(chapter, detail.title) ? "" : chapter.title);
-    const missing = chapter && needsTitle(chapter, detail.title);
-    return (
-      <section key={chapter?.key || "extra"} className={`rounded-lg border p-3 ${missing || !chapter ? "border-dashed border-amber-500" : "border-border"}`}>
-        <h3 className="text-sm font-bold">{chapter ? `Chapter ${index + 1}` : detail.chapters.length ? "Extra / Unassigned" : "Videos (not grouped yet)"} · {videos.length} videos</h3>
-        {chapter && (
-          <>
-            <input aria-label={`Chapter ${index + 1} title`} value={titles[draftKey] ?? saved} placeholder={`Chapter ${index + 1} (admin preview only)`} className={`${input} mt-1`}
-              onChange={(event) => setTitles((current) => ({ ...current, [draftKey]: event.target.value }))}
-              onBlur={async () => {
-                const value = titles[draftKey];
-                if (value === undefined) return;
-                if (value !== saved) await patch({ chapters: detail.chapters.map((c) => c.key === chapter.key ? { key: c.key, title: value } : c) });
-                setTitles(({ [draftKey]: _, ...rest }) => rest);
-              }} />
-            <div className="mt-2 space-y-2">
-              <TagFields label={`Chapter ${index + 1}`} subjects={subjects} value={{ ...chapter, subjectId: chapter.subjectId || detail.subjectId }}
-                onChange={(tags) => patch({ chapters: detail.chapters.map((c) => c.key === chapter.key ? { key: c.key, title: c.title, source: c.source, ...tags } : { key: c.key, title: c.title, source: c.source }) })} />
-              {detail.chapters.length > 1 && <button type="button" className={button} onClick={() => patch({ chapters: detail.chapters.map((c) => ({ key: c.key, title: c.title, source: c.source, subjectId: chapter.subjectId || detail.subjectId, relatedSubjectIds: chapter.relatedSubjectIds || [], years: chapter.years || [] })) })}>Copy these tags to all chapters</button>}
-            </div>
-            <p className={`mt-1 text-xs ${missing ? "text-amber-500" : "text-muted"}`}>
-              {missing ? "No real title yet. The number is an admin preview and is never published." : chapter.source === "ai" ? "AI suggestion: edit it, or publish to confirm." : "Real title: will be published."}
-            </p>
-          </>
-        )}
-        <ul className="mt-2 space-y-3">{videos.map(videoRow)}</ul>
-      </section>
-    );
-  }
+  const work = nextWork(items);
+  const count = (status) => items.filter((item) => item.status === status).length;
+  const step = work.stage === "fetch" ? 0 : work.stage !== "done" ? 1 : count("published") && !work.counts.review ? 3 : 2;
+  const tiles = [
+    ["Total videos", items.reduce((n, item) => n + (item.stats?.total || 0), 0)],
+    ["New playlists", counts.added || 0, counts.found],
+    ["Chapters grouped", items.reduce((n, item) => n + (item.chapters?.length || 0), 0)],
+    ["Ready for review", count("review"), items.length],
+    ["Published", count("published"), items.length],
+  ];
 
   return (
     <div>
-      <button type="button" onClick={onBack} className={button}>← Channels</button>
-      <h1 className="mt-3 break-words text-xl font-bold">Import: {channel.title}</h1>
-      <ImportStatus items={items} counts={counts} log={log} running={running} message={message}
-        onClearLog={() => { setLog([]); try { localStorage.removeItem(logKey); } catch {} }} />
-      <div className="my-3 flex flex-wrap items-center gap-2 text-sm">
-        <button type="button" className={button} disabled={running || !jobId} onClick={() => start(true)}>Force Refresh / Re-scan</button>
-        <span className="text-xs text-muted">Last scan: {formatDateTime(scannedAt) || "—"}. Re-scan adds new playlists and re-fetches unanalyzed or failed ones.</span>
-      </div>
-      <p className="text-xs text-muted">Skip only leaves a video out of this import (saved in skippedYtIds). It never deletes videos that are already live.</p>
+      <header className="mb-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={onBack} className={button}>← Channels</button>
+        <h1 className="order-last flex min-w-0 basis-full items-center gap-2 text-xl font-bold md:order-none md:flex-1 md:basis-0"><Youtube className="shrink-0 text-rose-500" /><span className="break-words">Import: {channel.title}</span></h1>
+        <button type="button" className={`${button} ml-auto`} disabled={running || !jobId} onClick={() => start(true)}>Force Refresh / Re-scan</button>
+      </header>
+      <p className="mb-3 text-xs text-muted">Last scan: {formatDateTime(scannedAt) || "—"}. Re-scan adds new playlists and re-fetches unanalyzed or failed ones. Skip only leaves a video out of this import; it never deletes live videos.</p>
+      <ImportProgress step={step} message={running && work.title ? `Working on: ${work.title}` : message} />
+      <StatTiles tiles={tiles} />
+      <div className={`grid grid-cols-1 gap-3 pb-28 ${showActivity ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
+      {showActivity && <ActivityRail onHide={() => toggleActivity(false)} log={log} report={summarizeItems(items, counts)} onClear={() => { setLog([]); try { localStorage.removeItem(logKey); } catch {} }} />}
+      <div className="min-w-0">
       {blocked.length > 0 && (
-        <section role="alert" className="my-3 space-y-2 rounded-xl border border-amber-500 p-3 text-sm">
-          <div className="flex items-center justify-between gap-2"><h2 className="font-bold">Not published: what to fix</h2><button type="button" className={button} onClick={() => setBlocked([])}>Dismiss</button></div>
+        <section role="alert" className="mb-3 space-y-2 rounded-xl border border-amber-500 bg-amber-500/10 p-3 text-sm">
+          <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-bold"><CircleAlert size={18} className="text-amber-500" />Not published: what to fix</h2><button type="button" aria-label="Dismiss" className={`${button} w-11 !px-0`} onClick={() => setBlocked([])}><X size={18} /></button></div>
           {blocked.map((entry, i) => <div key={`${entry.id}-${entry.code}-${i}`} className="flex flex-wrap items-center justify-between gap-2"><p className="min-w-0 flex-1 break-words">{entry.message}</p>{fixButton(entry)}</div>)}
         </section>
       )}
-      <div className="my-3 flex flex-wrap gap-2">
-        <select aria-label="Filter by status" value={filter} onChange={(event) => { setFilter(event.target.value); setSelected([]); }} className={`${input} sm:w-48`}>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <label className="relative min-w-0 basis-full sm:flex-1 sm:basis-48"><Search size={16} className="absolute left-3 top-3.5 text-muted" />
+          <input aria-label="Search playlists" placeholder="Search title, e.g. HSC" value={search} onChange={(event) => { setSearch(event.target.value); setSelected([]); }} className={`${input} !pl-9`} /></label>
+        <select aria-label="Filter by status" value={filter} onChange={(event) => { setFilter(event.target.value); setSelected([]); }} className={`${input} !w-auto flex-1 sm:flex-none`}>
           <option value="">Active ({items.filter((item) => !["review_later", "dismissed"].includes(item.status)).length})</option>
-          {STATUSES.map((status) => <option key={status} value={status}>{label(status)} ({items.filter((item) => item.status === status).length})</option>)}
+          {STATUSES.map((status) => <option key={status} value={status}>{label(status)} ({count(status)})</option>)}
         </select>
-        <input aria-label="Search playlists" placeholder="Search title, e.g. HSC" value={search} onChange={(event) => { setSearch(event.target.value); setSelected([]); }} className={`${input} sm:w-56`} />
-        {filter === "review_later"
-          ? <button type="button" className={button} disabled={!selected.length || running} onClick={() => park(false)}>Move back</button>
-          : <button type="button" className={button} disabled={!selected.length || running} onClick={() => park(true)}>Review Later</button>}
-        <button type="button" className={button} onClick={() => setSelected(selected.length === visible.length ? [] : visible.map((item) => item.id))}>Select all shown</button>
-        <button type="button" className={button} disabled={!skipTargets.length || running} onClick={() => skipLive(skipTargets)}>Skip All Already in DB ({skipTargets.length} playlists)</button>
-        <button type="button" className={button} disabled={!selected.length || running} onClick={() => analyze()}>Analyze Selected ({selected.length})</button>
-        <button type="button" className={`${button} bg-accent text-white`} disabled={!selected.length || running} onClick={publish}>Approve &amp; Publish</button>
+        <button type="button" className={`${button} !border-accent !bg-accent text-white max-sm:hidden`} disabled={!selected.length || running} onClick={publish}>Approve &amp; Publish</button>
         {running ? <button type="button" className={button} onClick={() => { looping.current = false; }}>Pause</button>
-          : <button type="button" className={button} disabled={!jobId} onClick={() => run()}>Resume processing</button>}
+          : <button type="button" className={button} disabled={!jobId} onClick={() => {
+            const ids = items.filter((item) => ["queued", "grouping"].includes(item.status)).map((item) => item.id);
+            if (ids.length) setAnalysis({ ids, open: true });
+            run();
+          }}>Resume processing</button>}
+        <details className="relative">
+          <summary className={`${button} cursor-pointer list-none`}>Bulk actions ▾</summary>
+          <div onClick={(event) => { event.currentTarget.parentElement.open = false; }} className="absolute left-0 z-20 mt-1 grid w-64 max-w-[80vw] gap-1 rounded-xl border border-border bg-surface p-2 shadow-xl sm:left-auto sm:right-0">
+            <button type="button" className={button} disabled={!selected.length || running} onClick={() => analyze()}>Analyze Selected ({selected.length})</button>
+            <button type="button" className={button} disabled={!selected.length || running} onClick={() => park(filter !== "review_later")}>{filter === "review_later" ? "Move back" : "Review Later"}</button>
+            <button type="button" className={button} disabled={!skipTargets.length || running} onClick={() => skipLive(skipTargets)}>Skip All Already in DB ({skipTargets.length} playlists)</button>
+          </div>
+        </details>
+        <button type="button" className={button} onClick={() => setSelected(selected.length === visible.length ? [] : visible.map((item) => item.id))}>Select all shown</button>
       </div>
 
       <ul className="space-y-2">
         {visible.map((item) => (
-          <li key={item.id} className="rounded-xl border border-border bg-surface p-3">
-            <div className="flex items-start gap-3">
-              <input type="checkbox" aria-label={`Select ${item.title}`} checked={selected.includes(item.id)} className="mt-1 h-4 w-4"
-                onChange={() => setSelected(selected.includes(item.id) ? selected.filter((id) => id !== item.id) : [...selected, item.id])} />
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => detail?.id === item.id ? close() : open(item.id).catch((error) => setMessage(error.message))}>
-                <span className="block break-words font-semibold">{item.title}</span>
-                <span className="text-xs text-muted">{subjectName(item.subjectId) || "Subject not set"} · {item.chapters?.length || 0} chapters</span>
-                {itemError(item) && <span className="block break-words text-xs text-amber-500">{itemError(item)}</span>}
-              </button>
-              <span className="chip shrink-0">{label(item.status)}</span>
-            </div>
-
-            {detail?.id === item.id && (
-              <div className="mt-3 space-y-3 border-t border-border pt-3">
-                <div className="flex flex-wrap gap-2">
-                  {!["published", "publishing"].includes(detail.status) && <button type="button" className={button} disabled={running} onClick={() => analyze([detail.id])}>{detail.chapters.length ? "Re-run Analyze" : "Analyze"}</button>}
-                  {!["published", "review_later", "dismissed"].includes(detail.status) && <button type="button" className={button} onClick={() => patch({ later: true })}>Review Later</button>}
-                  {["dismissed", "review_later"].includes(detail.status)
-                    ? <button type="button" className={button} onClick={() => patch({ restore: true })}>Restore</button>
-                    : <button type="button" className={button} onClick={() => patch({ dismiss: true })}>Dismiss</button>}
-                  {detail.playlistId && <a className={button} href={`/admin/classes?playlistId=${detail.playlistId}`}>Open playlist</a>}
-                </div>
-                {detail.videos.length > 0 && <button type="button" className={button} onClick={() => patch({ chapters: [...detail.chapters, { key: `c${Math.max(0, ...detail.chapters.map((c) => Number(c.key.slice(1)) || 0)) + 1}`, title: "" }] })}>Add chapter</button>}
-                {detail.skippedYtIds.length > 0 && <p className="text-xs text-muted">{detail.skippedYtIds.length} rejected or skipped video(s).</p>}
-                {editable(detail) && publishBlockers(detail).map((entry) => (
-                  <div key={entry.code} className="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-500">
-                    <p className="min-w-0 flex-1 break-words">{entry.blocking ? "Blocks publishing: " : "Warning: "}{entry.message}</p>
-                    {entry.fix !== "open" && fixButton({ ...entry, id: detail.id })}
-                  </div>
-                ))}
-                {liveDuplicates(detail.videos).length > 0 && !editable(detail) && <p className="text-xs text-muted">Analyze or restore this item to change duplicate handling.</p>}
-                {detail.chapters.map(renderGroup)}
-                {renderGroup(null)}
-              </div>
-            )}
-          </li>
+          <PlaylistRow key={item.id} item={item} subjects={subjects} status={label(item.status).replace("_", " ")} error={itemError(item)}
+            open={detail?.id === item.id} checked={selected.includes(item.id)}
+            onCheck={() => setSelected(selected.includes(item.id) ? selected.filter((id) => id !== item.id) : [...selected, item.id])}
+            onToggle={() => detail?.id === item.id ? close() : open(item.id).catch((error) => setMessage(error.message))}>
+            {detail?.id === item.id && <PlaylistDetail detail={detail} subjects={subjects} editable={editable(detail)} running={running}
+              titles={titles} setTitles={setTitles} patch={patch} onAnalyze={() => analyze([detail.id])} fixButton={fixButton} />}
+          </PlaylistRow>
         ))}
       </ul>
+      </div>
+      </div>
+      {selected.length > 0 && (
+        <div role="group" aria-label="Selected playlists" className="sticky bottom-0 z-20 -mx-4 mt-3 grid grid-cols-3 gap-2 border-t border-border bg-bg p-3 sm:hidden" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+          <button type="button" className={button} disabled={running} onClick={() => park(filter !== "review_later")}>{filter === "review_later" ? "Move back" : "Review Later"}</button>
+          <button type="button" className={button} disabled={running} onClick={() => analyze()}>Analyze ({selected.length})</button>
+          <button type="button" className={`${button} !border-accent !bg-accent text-white`} disabled={running} onClick={publish}>Publish</button>
+        </div>
+      )}
+      {pub && <PublishDialog rows={pub.rows} running={pub.running} stopping={pub.stopping}
+        onPause={() => { stopPublishing.current = true; setPub((current) => ({ ...current, stopping: true })); }}
+        onResume={() => publishQueue(pub.rows.filter((row) => row.state === "queued"))}
+        onRetry={(id) => publishQueue(pub.rows.filter((row) => row.id === id))}
+        onClose={() => setPub(null)} />}
+      <div className={`fixed right-3 z-30 flex flex-col items-end gap-2 ${selected.length ? "bottom-24 sm:bottom-4" : "bottom-4"}`} style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+        {analysis && !analysis.open && <button type="button" className={`${button} !border-accent !bg-accent text-white shadow-xl`} onClick={() => setAnalysis({ ...analysis, open: true })}>{running ? "Analyzing… show progress" : "Show analysis"}</button>}
+        {!showActivity && <button type="button" aria-expanded={false} className={`${button} !bg-surface shadow-xl`} onClick={() => toggleActivity(true)}>Activity &amp; report{count("failed") > 0 && ` (${count("failed")} failed)`}</button>}
+      </div>
+      {analysis?.open && <AnalyzeDialog items={items.filter((item) => analysis.ids.includes(item.id))} running={running} stopping={analysis.stopping && running} message={message}
+        onPause={() => { looping.current = false; setAnalysis({ ...analysis, stopping: true }); }}
+        onResume={() => { setAnalysis({ ...analysis, stopping: false }); run(); }}
+        onHide={() => setAnalysis({ ...analysis, open: false })}
+        onReview={() => { setAnalysis(null); setFilter("review"); }} />}
     </div>
   );
 }

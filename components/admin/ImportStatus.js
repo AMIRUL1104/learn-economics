@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime, nextWork, summarizeItems } from "@/lib/channel-ui.mjs";
 
-const STAGES = [["fetch", "Fetch videos"], ["subject", "Match subject"], ["group", "Group chapters"], ["done", "Review"]];
+const STAGES = ["Fetch", "Analyze", "Review", "Publish"];
 
 export default function ImportStatus({ items, counts, log, running, message, onClearLog }) {
   const [open, setOpen] = useState(true);
@@ -13,15 +13,17 @@ export default function ImportStatus({ items, counts, log, running, message, onC
   total.current = running ? Math.max(total.current, remaining) : 0;
   const percent = total.current ? Math.round(((total.current - remaining) / total.current) * 100) : 0;
   const report = summarizeItems(items, counts);
+  const step = work.stage === "fetch" ? 0 : work.stage !== "done" ? 1 : items.some((i) => i.status === "published") && !work.counts.review ? 3 : 2;
   useEffect(() => { if (log.length) setOpen(true); }, [log[0]?.at]);
 
   return (
     <div className="my-3 space-y-3">
       <section aria-label="Progress" className="rounded-xl border border-border bg-surface p-3">
-        <ol className="grid grid-cols-2 gap-2 text-xs font-semibold sm:grid-cols-4">
-          {STAGES.map(([key, label]) => (
-            <li key={key} aria-current={running && work.stage === key ? "step" : undefined}
-              className={`rounded-lg border px-2 py-2 text-center transition-all duration-500 ${running && work.stage === key ? "border-accent text-accent motion-safe:animate-pulse" : "border-border text-muted"}`}>{label}</li>
+        <p className="text-sm font-semibold sm:hidden">Step {step + 1} of 4: {STAGES[step]}</p>
+        <ol className="hidden grid-cols-4 gap-2 text-sm font-semibold sm:grid">
+          {STAGES.map((name, i) => (
+            <li key={name} aria-current={i === step ? "step" : undefined}
+              className={`border-t-4 pt-2 ${i === step ? "border-accent" : i < step ? "border-accent/50 text-muted" : "border-border text-muted"}`}>{i + 1}. {name}</li>
           ))}
         </ol>
         <p role="status" className="mt-2 break-words text-sm">{running && work.title ? `Working on: ${work.title}` : message}</p>
@@ -32,7 +34,7 @@ export default function ImportStatus({ items, counts, log, running, message, onC
         <section aria-label="Report" className="rounded-xl border border-border bg-surface p-3">
           <div className="flex items-center justify-between gap-2"><h2 className="font-bold">Report</h2><button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-border px-3 py-1 text-sm">Dismiss</button></div>
           <dl className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-            {report.rows.map(([label, value]) => <div key={label}><dt className="text-xs text-muted">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
+            {report.rows.map(([label, value]) => <div key={label} className="rounded-lg border border-border bg-bg p-2"><dt className="text-xs text-muted">{label}</dt><dd className="text-xl font-bold tabular-nums">{value}</dd></div>)}
           </dl>
           {report.errors.length > 0 && <ul className="mt-2 text-xs text-amber-500">{report.errors.map((error, i) => <li key={i} className="break-words">{error}</li>)}</ul>}
           {log.length > 0 && <details className="mt-2 text-sm" open>

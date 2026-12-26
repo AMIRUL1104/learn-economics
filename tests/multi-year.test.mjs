@@ -96,3 +96,10 @@ test("re-analyze moves videos, deletes none, keeps unassigned in place", async (
   assert.equal(b.notePdfUrl, "keep");
   assert.equal(data.playlists[1].subjectId, "math");
 });
+
+test("quick tag edits build on each other", async () => {
+  const { applyPatch } = await import("../lib/channel-ui.mjs");
+  const item = { chapters: [{ key: "c1", title: "A", years: [] }], videos: [] };
+  const next = applyPatch(item, { chapters: [{ key: "c1", years: ["Masters Final"] }] });
+  assert.deepEqual(next.chapters[0], { key: "c1", title: "A", years: ["Masters Final"] });
+});
