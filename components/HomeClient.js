@@ -101,11 +101,14 @@ export function HomeClient({ homeSubjects, subjectYears, playlists, classes, cla
           <Link href="/subjects" className="text-sm font-semibold text-accent hover:underline">See All</Link>
         </div>
         {cardSubjects.length ? (
-          <Grid kind="home-subjects">
+          <Row>
             {cardSubjects.map((subject, index) => (
-              <SubjectCard key={subject.id} s={subject} index={index} n={subject.videos} priority={index === 0} compact />
+              <div key={subject.id} className="w-[42vw] max-w-52 shrink-0 snap-start sm:w-44 xl:w-48">
+                <SubjectCard s={subject} index={index} n={subject.videos} priority={index === 0} compact />
+              </div>
             ))}
-          </Grid>
+            <Link href="/subjects" className="grid min-h-24 w-28 shrink-0 snap-start place-items-center rounded-2xl border border-border bg-surface text-sm font-semibold hover:border-accent">See All</Link>
+          </Row>
         ) : <Empty>No subjects with classes yet. Check back soon.</Empty>}
       </section>
       <section>

@@ -55,10 +55,10 @@ function TagLine({ item }) {
 export function PlaylistCard({ p, priority = false }) {
   const lang = { "বাংলা": "Bengali" }[p.lang] || p.lang;
   return (
-    <Link href={`/playlist/${p.id}`} className="group flex h-full min-w-0 flex-col">
-      <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-surface">
+    <Link href={`/playlist/${p.id}`} className="group flex h-full min-w-0 flex-col rounded-xl border border-border bg-surface p-1.5 pb-2.5 transition hover:border-accent">
+      <div className="relative aspect-video overflow-hidden rounded-lg bg-bg">
         <img src={thumb(p.first)} alt="" loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" className="h-full w-full object-cover transition group-hover:scale-105" />
-        <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{p.count} classes</span>
+        <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{p.count} Classes</span>
       </div>
       <h3 className="mt-3 line-clamp-2 break-words font-semibold leading-snug">{p.title}</h3>
       <p className="mt-1 flex min-w-0 items-center gap-1 text-sm text-muted"><span className="truncate">{p.channel?.name || p.teacher?.name || "—"}</span>{p.views > 0 && <><span>·</span><Eye size={14} className="shrink-0" />{fmtCount(p.views)}</>}</p>
@@ -69,8 +69,8 @@ export function PlaylistCard({ p, priority = false }) {
 }
 export function ClassCard({ c, priority = false }) {
   return (
-    <Link href={`/watch/${c.playlistId}/${c.id}`} className="group flex h-full min-w-0 flex-col">
-      <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-surface">
+    <Link href={`/watch/${c.playlistId}/${c.id}`} className="group flex h-full min-w-0 flex-col rounded-xl border border-border bg-surface p-1.5 pb-2.5 transition hover:border-accent">
+      <div className="relative aspect-video overflow-hidden rounded-lg bg-bg">
         <img src={thumb(c.ytId)} alt="" loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" className="h-full w-full object-cover transition group-hover:scale-105" />
         <span className="absolute bottom-2 left-2 flex gap-1 text-xs">{c.notePdfUrl && <b className="rounded bg-black/70 px-1.5 py-0.5 text-white">📄</b>}{c.infographicUrls?.length > 0 && <b className="rounded bg-black/70 px-1.5 py-0.5 text-white">🖼</b>}</span>
         {c.duration > 0 && <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{fmtDur(c.duration)}</span>}

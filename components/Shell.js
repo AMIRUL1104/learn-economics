@@ -55,10 +55,10 @@ export default function Shell({ children }) {
     } catch { setPreferenceError("Could not clear preferences from this browser."); }
   };
   return (
-    <>
+    <div className="public-theme min-h-screen bg-bg text-fg">
       <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-bg/90 px-3 backdrop-blur md:px-4">
         <button onClick={side} aria-label="Toggle menu" className={`${ib} hidden md:grid`}><Menu size={22} /></button>
-        <Link href="/" className="text-xl font-bold">Learn<span className="bg-gradient-to-r from-accent to-fuchsia-500 bg-clip-text text-transparent">Economics</span></Link>
+        <Link href="/" className="text-xl font-bold">Learn<span className="text-indigo-500 dark:text-indigo-400">Economics</span></Link>
         <div className="mx-auto hidden w-full max-w-xl md:block"><SearchBox /></div>
         <div className="ml-auto flex items-center gap-1">
           <button onClick={() => setS(true)} aria-label="Search" className={`${ib} md:hidden`}><Search size={21} /></button>
@@ -123,6 +123,6 @@ export default function Shell({ children }) {
           </form>
         </div>
       )}
-    </>
+    </div>
   );
 }
