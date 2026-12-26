@@ -44,7 +44,7 @@ export default function PublishDialog({ rows, running, stopping, onPause, onResu
           <p role="status" className="text-sm text-muted">{done} of {rows.length} playlists published</p>
         </div>
         <div role="progressbar" aria-label="Published" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="relative h-6 shrink-0 overflow-hidden rounded-full bg-bg">
-          <div className="h-full bg-gradient-to-r from-emerald-500 to-accent transition-all duration-500" style={{ width: `${percent}%` }} />
+          <div className="h-full bg-gradient-to-r from-accent to-emerald-500 transition-all duration-500" style={{ width: `${percent}%` }} />
           <span className="absolute inset-0 grid place-items-center text-xs font-bold">{percent}%</span>
         </div>
         <ul className="flex flex-wrap justify-center gap-2 text-sm font-semibold">

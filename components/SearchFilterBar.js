@@ -5,8 +5,8 @@ import { useState, useTransition } from "react";
 import { SlidersHorizontal } from "lucide-react";
 
 const chip = "min-h-11 shrink-0 rounded-xl border px-4 text-sm font-semibold";
-const on = "border-accent bg-accent/30";
-const off = "border-border bg-surface";
+const on = "filter-chip-on";
+const off = "filter-chip";
 
 export default function SearchFilterBar({ subjects, teachers }) {
   const router = useRouter();
@@ -43,7 +43,7 @@ export default function SearchFilterBar({ subjects, teachers }) {
         </button>
       </div>
       {open && (
-        <div className="mt-3 grid gap-2 rounded-xl border border-border bg-surface p-3 sm:grid-cols-2">
+        <div className="mt-3 grid gap-2 rounded-xl border glass-panel p-3 sm:grid-cols-2">
           {select("subject", "All subjects", subjects)}
           {select("teacher", "All teachers", teachers)}
           {[["notes", "Notes"], ["info", "Infographics"]].map(([key, label]) => (

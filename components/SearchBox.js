@@ -84,11 +84,11 @@ export default function SearchBox({ autoFocus, onDone }) {
           }}
           onFocus={() => setShow(true)}
           placeholder="Search classes, subjects, or teachers ( / )"
-          className="min-w-0 flex-1 rounded-l-full border border-border bg-surface px-4 py-2 text-sm focus:outline-none focus:ring-0"
+          className="min-w-0 flex-1 rounded-l-full border filter-chip px-4 py-2 text-sm focus:outline-none focus:ring-0"
         />
         <button
           aria-label="Search"
-          className="rounded-r-full border border-l-0 border-border bg-surface px-4 focus:outline-none focus:ring-0"
+          className="rounded-r-full border border-l-0 filter-chip px-4 focus:outline-none focus:ring-0"
         >
           <Search size={18} />
         </button>

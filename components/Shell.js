@@ -56,7 +56,7 @@ export default function Shell({ children }) {
   };
   return (
     <div className="public-theme min-h-screen bg-bg text-fg">
-      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-bg/90 px-3 backdrop-blur md:px-4">
+      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-3 glass-panel border-b px-3 md:px-4">
         <button onClick={side} aria-label="Toggle menu" className={`${ib} hidden md:grid`}><Menu size={22} /></button>
         <Link href="/" className="text-xl font-bold">Learn<span className="text-indigo-500 dark:text-indigo-400">Economics</span></Link>
         <div className="mx-auto hidden w-full max-w-xl md:block"><SearchBox /></div>
@@ -72,9 +72,9 @@ export default function Shell({ children }) {
           <button onClick={() => setS(false)} aria-label="Close search" className={ib}><X size={20} /></button>
         </div>
       )}
-      <aside className={`fixed bottom-0 left-0 top-14 z-30 hidden flex-col gap-1 overflow-y-auto border-r border-border bg-bg p-3 transition-all md:flex ${wide ? "w-60" : "w-[72px]"}`}>
+      <aside className={`fixed bottom-0 left-0 top-14 z-30 hidden flex-col gap-1 overflow-y-auto border-r border-border bg-nav p-3 transition-all md:flex ${wide ? "w-60" : "w-[72px]"}`}>
         {NAV.map(({ href, icon: I, label }) => (
-          <Link key={href} href={href} title={label} className={`flex items-center gap-4 rounded-xl px-3 py-2.5 font-semibold hover:bg-surface ${on(href) ? "bg-surface text-accent" : ""} ${wide ? "" : "justify-center"}`}>
+          <Link key={href} href={href} title={label} className={`flex items-center gap-4 rounded-xl px-3 py-2.5 font-semibold hover:bg-surface ${on(href) ? "nav-active" : ""} ${wide ? "" : "justify-center"}`}>
             <I size={21} />{wide && label}
           </Link>
         ))}
@@ -82,9 +82,9 @@ export default function Shell({ children }) {
       <main className={`pb-28 pt-14 transition-all md:pb-10 ${wide ? "md:pl-60" : "md:pl-[72px]"}`}>
         <div className="mx-auto max-w-[1500px] px-4 py-5 md:px-6">{children}</div>
       </main>
-      <nav className="fixed inset-x-2 bottom-3 z-40 flex justify-around rounded-full border border-border bg-surface/95 px-1 py-2 shadow-xl backdrop-blur md:hidden">
+      <nav className="fixed inset-x-2 bottom-3 z-40 flex justify-around rounded-full glass-panel border px-1 py-2 shadow-xl md:hidden">
         {NAV.map(({ href, icon: I, label }) => (
-          <Link key={href} href={href} aria-label={label} className={`grid h-11 w-12 place-items-center rounded-full ${on(href) ? "bg-bg text-accent" : "text-muted"}`}><I size={22} /></Link>
+          <Link key={href} href={href} aria-label={label} className={`grid h-11 w-12 place-items-center rounded-full ${on(href) ? "nav-active" : "text-muted"}`}><I size={22} /></Link>
         ))}
       </nav>
       {profileOpen && (

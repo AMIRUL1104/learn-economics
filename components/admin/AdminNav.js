@@ -32,7 +32,7 @@ export default function AdminNav({ counts }) {
         <Menu size={20} />
       </button>
       {mobileOpen && <button aria-label="Close admin navigation" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-black/50 md:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-50 w-64 overflow-y-auto border-r border-border bg-surface p-4 transition-transform md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-50 w-64 overflow-y-auto border-r border-border bg-nav p-4 transition-transform md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="mb-6 flex items-center justify-between">
           <div><p className="text-lg font-bold">LearnEconomics</p><p className="text-xs text-muted">Admin</p></div>
           <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close admin navigation" className="grid h-9 w-9 place-items-center md:hidden"><X size={20} /></button>
@@ -46,7 +46,7 @@ export default function AdminNav({ counts }) {
                 href={href}
                 onClick={() => setMobileOpen(false)}
                 aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold ${active ? "bg-accent text-white" : "hover:bg-bg"}`}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold ${active ? "nav-active" : "hover:bg-surface"}`}
               >
                 <Icon size={18} />{label}
                 {countKey && <span title={`${counts[countKey]} ${label.toLowerCase()}`} className="ml-auto min-w-6 rounded-full bg-bg/50 px-2 py-0.5 text-center text-xs tabular-nums">{countFormat.format(counts[countKey])}</span>}
