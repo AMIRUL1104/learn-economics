@@ -17,7 +17,7 @@ const primary = "rounded-lg bg-accent px-4 py-2 font-semibold text-white disable
 
 const YEARS = ENT.subjects.fields.find((field) => field.k === "academicYear").opts;
 
-function PlaylistCard({ playlist, subjectName, busy, onEdit, onDelete }) {
+function PlaylistCard({ playlist, subjectName, busy, onEdit, onDelete, onToggleHidden }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuBelow, setMenuBelow] = useState(false);
   const buttonRef = useRef(null);
@@ -90,6 +90,9 @@ function PlaylistCard({ playlist, subjectName, busy, onEdit, onDelete }) {
             className={`absolute right-3 z-30 w-40 rounded-lg border border-border bg-surface p-1 shadow-xl ${menuBelow ? "top-11" : "bottom-11"}`}
           >
             <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEdit(playlist); }} className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-bg">Edit</button>
+            <a role="menuitem" href={`/admin/playlists/${playlist.id}/reanalyze`} className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-bg">Re-analyze</a>
+            <a role="menuitem" href={`/playlist/${playlist.id}`} target="_blank" rel="noreferrer" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-bg">View public</a>
+            <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onToggleHidden(playlist); }} className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-bg disabled:opacity-50">{playlist.status === "draft" ? "Show on site" : "Hide from site"}</button>
             <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onDelete(playlist.id); }} className="block w-full rounded px-3 py-2 text-left text-sm text-rose-500 hover:bg-bg disabled:opacity-50">Delete</button>
           </div>
         )}
@@ -118,6 +121,13 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
     setReviewId(split?.id || "");
   };
   const hasMore = items.length < total;
+
+  async function toggleHidden(playlist) {
+    const response = await fetch(`/api/admin/playlists/${playlist.id}/visibility`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hidden: playlist.status !== "draft" }) });
+    const data = await response.json();
+    setMessage(response.ok ? "Visibility updated." : data.error || "Could not update.");
+    await reload();
+  }
   const query = filterQuery(filters);
   const filtered = Object.keys(DEFAULT_FILTERS).some((key) => key !== "sort" && filters[key]);
   const setFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value, ...(key === "year" ? { subjectId: "" } : {}) }));
@@ -308,7 +318,7 @@ export default function AdminPlaylists({ initialItems, initialTotal, teachers, s
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((playlist) => (
-              <PlaylistCard key={playlist.id} playlist={playlist} subjectName={subjects.find((subject) => subject.id === playlist.subjectId)?.name || "No subject"} busy={busy} onEdit={setFormItem} onDelete={remove} />
+              <PlaylistCard key={playlist.id} playlist={playlist} subjectName={subjects.find((subject) => subject.id === playlist.subjectId)?.name || "No subject"} busy={busy} onEdit={setFormItem} onDelete={remove} onToggleHidden={toggleHidden} />
             ))}
             {!items.length && <p className="col-span-full py-12 text-center text-muted">{filtered ? "No playlists match these filters." : "Nothing added yet."}</p>}
             {hasMore && <div className="col-span-full text-center"><p className="mb-2 text-sm text-muted">Showing {items.length} of {total} playlists</p><button type="button" onClick={loadMore} disabled={loading} className="rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-60">{loading ? <span className="inline-flex items-center gap-2"><Spinner label="Loading playlists" size={16} />Loading...</span> : "Load More"}</button></div>}

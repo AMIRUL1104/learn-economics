@@ -1,3 +1,4 @@
+import { yearLabel } from "@/lib/years.mjs";
 import Link from "next/link";
 import { Eye } from "lucide-react";
 import { fmtCount, fmtDur, thumb } from "@/lib/util";
@@ -45,6 +46,12 @@ export function SubjectCard({ s, n, index = 0, priority = false, compact = false
     </Link>
   );
 }
+// All years and extra subjects; wraps instead of truncating.
+function TagLine({ item }) {
+  const text = [yearLabel(item.years), ...(item.extraSubjects || []).map((name) => `+ ${name}`)].filter(Boolean).join(" · ");
+  return text ? <p className="mt-0.5 break-words text-xs text-muted">{text}</p> : null;
+}
+
 export function PlaylistCard({ p, priority = false }) {
   const lang = { "বাংলা": "Bengali" }[p.lang] || p.lang;
   return (
@@ -56,6 +63,7 @@ export function PlaylistCard({ p, priority = false }) {
       <h3 className="mt-3 line-clamp-2 break-words font-semibold leading-snug">{p.title}</h3>
       <p className="mt-1 flex min-w-0 items-center gap-1 text-sm text-muted"><span className="truncate">{p.channel?.name || p.teacher?.name || "—"}</span>{p.views > 0 && <><span>·</span><Eye size={14} className="shrink-0" />{fmtCount(p.views)}</>}</p>
       <p className="truncate text-xs text-muted">{[p.subject?.name, lang].filter(Boolean).join(" · ")}</p>
+      <TagLine item={p} />
     </Link>
   );
 }
@@ -69,6 +77,7 @@ export function ClassCard({ c, priority = false }) {
       </div>
       <h3 className="mt-3 line-clamp-2 font-semibold leading-snug">{c.title}</h3>
       <p className="mt-1 flex items-center gap-1 line-clamp-1 text-sm text-muted">{c.channel?.name || c.teacher?.name || c.subject?.name}{c.views > 0 && <><span>·</span><Eye size={14} />{fmtCount(c.views)}</>}</p>
+      <TagLine item={c} />
       <p className="line-clamp-1 text-xs text-muted">{c.playlistTitle}</p>
     </Link>
   );

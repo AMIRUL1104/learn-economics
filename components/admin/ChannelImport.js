@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import ImportStatus from "./ImportStatus";
+import TagFields from "./TagFields";
 import { formatDateTime } from "@/lib/channel-ui.mjs";
 import { isProvisionalTitle, liveDuplicates, needsTitle, publishBlockers, uniqueFlags } from "@/lib/review-rules.mjs";
 import { setQuery, useSessionState } from "@/lib/session-state";
@@ -126,6 +127,8 @@ export default function ChannelImport({ channel, subjects, onBack }) {
   const patch = (body) => act(async () => { await api(`/api/admin/channel-items/${detail.id}`, "PATCH", body); await open(detail.id); });
 
   async function analyze(ids = selected) {
+    const edited = items.filter((item) => ids.includes(item.id) && item.chapters?.length).length;
+    if (edited && !window.confirm(`Re-analyze will replace the chapters and tags of ${edited} playlist(s). Continue?`)) return;
     await act(async () => { const { queued } = await api("/api/admin/channel-items/analyze", "POST", { ids }); record(`Analyze: ${queued} of ${ids.length} selected queued.`); close(); });
     await run();
     router.refresh();
@@ -249,6 +252,11 @@ export default function ChannelImport({ channel, subjects, onBack }) {
                 if (value !== saved) await patch({ chapters: detail.chapters.map((c) => c.key === chapter.key ? { key: c.key, title: value } : c) });
                 setTitles(({ [draftKey]: _, ...rest }) => rest);
               }} />
+            <div className="mt-2 space-y-2">
+              <TagFields label={`Chapter ${index + 1}`} subjects={subjects} value={{ ...chapter, subjectId: chapter.subjectId || detail.subjectId }}
+                onChange={(tags) => patch({ chapters: detail.chapters.map((c) => c.key === chapter.key ? { key: c.key, title: c.title, source: c.source, ...tags } : { key: c.key, title: c.title, source: c.source }) })} />
+              {detail.chapters.length > 1 && <button type="button" className={button} onClick={() => patch({ chapters: detail.chapters.map((c) => ({ key: c.key, title: c.title, source: c.source, subjectId: chapter.subjectId || detail.subjectId, relatedSubjectIds: chapter.relatedSubjectIds || [], years: chapter.years || [] })) })}>Copy these tags to all chapters</button>}
+            </div>
             <p className={`mt-1 text-xs ${missing ? "text-amber-500" : "text-muted"}`}>
               {missing ? "No real title yet. The number is an admin preview and is never published." : chapter.source === "ai" ? "AI suggestion: edit it, or publish to confirm." : "Real title: will be published."}
             </p>
@@ -310,11 +318,7 @@ export default function ChannelImport({ channel, subjects, onBack }) {
             {detail?.id === item.id && (
               <div className="mt-3 space-y-3 border-t border-border pt-3">
                 <div className="flex flex-wrap gap-2">
-                  <select aria-label="Subject" value={detail.subjectId} onChange={(event) => patch({ subjectId: event.target.value })} className={`${input} sm:w-72`}>
-                    <option value="">Choose subject</option>
-                    {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name} ({subject.academicYear})</option>)}
-                  </select>
-                  {!detail.subjectId && subjectName(detail.subjectSuggestion) && <button type="button" className={button} onClick={() => patch({ subjectId: detail.subjectSuggestion })}>Accept: {subjectName(detail.subjectSuggestion)}</button>}
+                  {!["published", "publishing"].includes(detail.status) && <button type="button" className={button} disabled={running} onClick={() => analyze([detail.id])}>{detail.chapters.length ? "Re-run Analyze" : "Analyze"}</button>}
                   {!["published", "review_later", "dismissed"].includes(detail.status) && <button type="button" className={button} onClick={() => patch({ later: true })}>Review Later</button>}
                   {["dismissed", "review_later"].includes(detail.status)
                     ? <button type="button" className={button} onClick={() => patch({ restore: true })}>Restore</button>

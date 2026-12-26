@@ -5,6 +5,7 @@ import { has, prepare } from "@/lib/schema";
 import { invalidatePublicData } from "@/lib/cache";
 import { updatePlaylist } from "@/lib/playlist-dedup.mjs";
 import { removeUnusedAsset } from "@/lib/asset-store";
+import { followSubjectChange } from "@/lib/playlist-admin.mjs";
 const err = (m, s = 400) => NextResponse.json({ error: m }, { status: s });
 
 export async function PUT(req, { params }) {
@@ -24,7 +25,11 @@ export async function PUT(req, { params }) {
       }
     }
     const previous = params.entity === "subjects" ? (await c.findOne({ _id }))?.imageUrl : "";
-    if (params.entity === "playlists") await updatePlaylist(c, _id, doc);
+    if (params.entity === "playlists") {
+      const before = (await c.findOne({ _id }))?.subjectId;
+      await updatePlaylist(c, _id, doc);
+      await followSubjectChange({ col }, params.id, before, doc.subjectId);
+    }
     else await c.updateOne({ _id }, { $set: doc });
     invalidatePublicData();
     // Only after the DB write succeeded, so a failed save never loses the current image.
@@ -41,6 +46,7 @@ export async function DELETE(_, { params }) {
     await (await col("classes")).deleteMany({ playlistId: { $in: pls } });
     await (await col("playlists")).deleteMany({ subjectId: id });
     await (await col("chapterSplits")).deleteMany({ subjectId: id });
+    await (await col("playlists")).updateMany({ relatedSubjectIds: id }, { $pull: { relatedSubjectIds: id } });
   }
   if (params.entity === "playlists") await (await col("classes")).deleteMany({ playlistId: id });
   if (params.entity === "playlists") await (await col("chapterSplits")).deleteMany({ playlistId: id });

@@ -14,7 +14,7 @@ function useStore(key) {
 }
 const Btn = (p) => <a {...p} className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white" />;
 
-export default function WatchClient({ playlist, classes, cur, subject, teacher, channel, notes = [] }) {
+export default function WatchClient({ playlist, classes, cur, subject, teacher, channel, notes = [], years = [], extraSubjects = [] }) {
   const [tab, setTab] = useState("about");
   const [playing, setPlaying] = useState(false);
   const [noteFile, setNoteFile] = useState(null);
@@ -123,6 +123,10 @@ export default function WatchClient({ playlist, classes, cur, subject, teacher, 
           {channel && <> · Channel: <a href={`/channels/${channel.id}`} className="font-semibold text-accent">{channel.name}</a></>}
           {teacher && <> · Teacher: {teacher.name}{teacher.subscribers > 0 && ` (${fmtCount(teacher.subscribers)} subscribers)`}{teacher.channelUrl && <a href={teacher.channelUrl} target="_blank" rel="noreferrer" className="ml-1 text-accent">(Channel ↗)</a>}</>}
         </p>
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+          {years.filter((y) => y !== "All").map((y) => <span key={y} className="chip">{y}</span>)}
+          {extraSubjects.map((name) => <span key={name} className="chip">+ {name}</span>)}
+        </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <button onClick={() => toggleBm(cur.id)} className={act}><Bookmark size={17} className={bm.includes(cur.id) ? "fill-accent text-accent" : ""} />{bm.includes(cur.id) ? "Saved" : "Save"}</button>
           <button onClick={() => toggleSeen(cur.id)} className={act}><Check size={17} className={seen.includes(cur.id) ? "text-emerald-500" : ""} />{seen.includes(cur.id) ? "Watched" : "Mark as watched"}</button>

@@ -1,10 +1,11 @@
+import { subjectIdsOf } from "@/lib/years.mjs";
 import { subjects, playlistsMeta } from "@/lib/data";
 import { groupSubjects } from "@/lib/public-browse.mjs";
 import { Empty, Grid, SubjectCard, withDistinctSubjectIcons } from "@/components/Cards";
 
 export default async function SubjectsPage() {
   const [list, { list: playlists }] = await Promise.all([subjects(), playlistsMeta()]);
-  const groups = groupSubjects(withDistinctSubjectIcons(list).map((s) => ({ ...s, playlistCount: playlists.filter((p) => p.subjectId === s.id).length })));
+  const groups = groupSubjects(withDistinctSubjectIcons(list).map((s) => ({ ...s, playlistCount: playlists.filter((p) => subjectIdsOf(p).includes(s.id)).length })));
   return (
     <section>
       <h1 className="mb-5 text-2xl font-bold">Subjects</h1>

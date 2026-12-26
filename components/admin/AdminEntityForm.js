@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ENT } from "@/lib/schema";
 import ImageDrop from "./ImageDrop";
+import TagFields from "./TagFields";
 import Spinner from "./Spinner";
 
 const input = "w-full rounded-lg border border-border bg-surface px-3 py-2";
@@ -113,6 +114,10 @@ export default function AdminEntityForm({ entity, item, data, onSave, onCancel }
           control = <select value={value || ""} onChange={(event) => setValue(field, event.target.value)} className={input}>
             {field.opts.map((option) => <option key={option} value={option}>{field.optLabels?.[option] || option}</option>)}
           </select>;
+        } else if (entity === "playlists" && field.k === "subjectId") {
+          return <div key={field.k} className="space-y-1"><span className="text-sm font-semibold">Subject(s) and academic year(s) *</span>
+            <TagFields subjects={data.subjects || []} value={values} onChange={(tags) => setValues((current) => ({ ...current, ...tags }))} />
+          </div>;
         } else if (field.ref) {
           const options = field.ref === "playlists" ? data.playlistOptions : data[field.ref];
           control = <select value={value || ""} onChange={(event) => setValue(field, event.target.value)} className={input}>

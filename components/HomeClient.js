@@ -1,4 +1,5 @@
 "use client";
+import { cardYears, matchesYear, subjectIdsOf } from "@/lib/years.mjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ClassCard, Empty, Grid, PlaylistCard, SubjectCard, withDistinctSubjectIcons } from "@/components/Cards";
@@ -85,11 +86,11 @@ export function HomeClient({ homeSubjects, subjectYears, playlists, classes, cla
   // Playlists still follow every subject of the year, not only the few shown above them.
   const matching = year === "All"
     ? subjectYears
-    : subjectYears.filter((s) => !s.academicYear || s.academicYear === "All" || s.academicYear === year);
+    : subjectYears.filter((s) => matchesYear([s.academicYear || "All"], year));
   const subjectIds = new Set((matching.length ? matching : subjectYears).map((s) => s.id));
-  const visiblePlaylists = playlists.filter((p) => subjectIds.has(p.subjectId));
+  const visiblePlaylists = playlists.filter((p) => (p.years?.length ? matchesYear(p.years, year) : subjectIdsOf(p).some((id) => subjectIds.has(id))));
   const orderedPlaylists = year === "All" ? visiblePlaylists : [...visiblePlaylists].sort((a, b) =>
-    Number(b.subject?.academicYear === year) - Number(a.subject?.academicYear === year));
+    Number(cardYears(b).includes(year)) - Number(cardYears(a).includes(year)));
   const cardSubjects = withDistinctSubjectIcons(homeSubjects.byYear[year].map((id) => homeSubjects.cards[id]));
 
   return (
